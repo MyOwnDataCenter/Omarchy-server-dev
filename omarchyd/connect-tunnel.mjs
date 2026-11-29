@@ -23,6 +23,8 @@ import {createHash, randomBytes} from 'node:crypto'
 import {execFile} from 'node:child_process'
 import {chmod, mkdir, open, readFile, rename, rm, stat, writeFile} from 'node:fs/promises'
 import {createWriteStream} from 'node:fs'
+import https from 'node:https'
+import {Resolver} from 'node:dns'
 import os from 'node:os'
 import {join} from 'node:path'
 import {Readable, Transform} from 'node:stream'
@@ -166,6 +168,36 @@ export const isAccessLogin = (location) => {
 	}
 }
 
+// Lookups this computer's own DNS can fail when the address itself is fine: a home router (or Pi-hole, or
+// the ISP) keeps a "doesn't exist" answer for up to 30 minutes after someone looked the address up before
+// its record existed. Those failures, and only those, are retried through Cloudflare's public DNS.
+const DNS_FAILURE = new Set(['ENOTFOUND', 'EAI_AGAIN', 'EAI_NONAME', 'ENODATA', 'EAI_NODATA'])
+export const isDnsFailure = (e) => DNS_FAILURE.has(String(e?.cause?.code ?? e?.code ?? ''))
+const PUBLIC_DNS = ['1.1.1.1', '1.0.0.1']
+
+/** One https GET whose name lookup goes to Cloudflare's public DNS. Answers {status, headers.get} like fetch. */
+export function publicDnsFetch(url, {timeoutMs = 15_000} = {}) {
+	const resolver = new Resolver({timeout: 5_000, tries: 2})
+	resolver.setServers(PUBLIC_DNS)
+	const lookup = (host, opts, cb) =>
+		resolver.resolve4(host, (err, addrs) => {
+			if (err || !addrs?.length) return cb(err ?? Object.assign(new Error(`no address for ${host}`), {code: 'ENOTFOUND'}))
+			return opts?.all ? cb(null, addrs.map((address) => ({address, family: 4}))) : cb(null, addrs[0], 4)
+		})
+	return new Promise((resolve, reject) => {
+		const req = https.request(url, {method: 'GET', lookup, headers: {accept: 'application/json'}}, (res) => {
+			res.resume()
+			resolve({status: res.statusCode ?? 0, headers: {get: (k) => {
+				const v = res.headers[String(k).toLowerCase()]
+				return Array.isArray(v) ? v[0] ?? null : v ?? null
+			}}})
+		})
+		req.setTimeout(timeoutMs, () => req.destroy(Object.assign(new Error('timed out'), {code: 'ETIMEDOUT'})))
+		req.on('error', reject)
+		req.end()
+	})
+}
+
 function validState(v) {
 	return plainObject(v)
 }
@@ -185,6 +217,10 @@ export function createTunnel({
 	log = (m) => console.error(m),
 	random = Math.random,
 	pinned = PINNED,
+	// Retry for a lookup this computer's DNS couldn't answer (publicDnsFetch in production), or null.
+	publicFetch = null,
+	// This server's own sign-in gate, tested locally on the address (no DNS): () => Promise<boolean>, or null.
+	localGate = null,
 }) {
 	const base = String(apiBase).replace(/\/+$/, '').replace(/\/api\/public\/cloud$/, '')
 	if (!/^https:\/\//.test(base)) throw new Error('MODC Connect needs an https address')
@@ -445,22 +481,36 @@ export function createTunnel({
 	// -> {ok: true, seen} | {ok: false, code: 'unprotected', detail} | {ok: false, code: 'unverified', detail}
 	async function probeSafe(hostname) {
 		const seen = new Set()
+		let viaPublicDns = false
 		for (const path of PROBE_PATHS) {
 			let res
+			const url = `https://${hostname}${path}`
 			try {
-				res = await fetchImpl(`https://${hostname}${path}`, {method: 'GET', redirect: 'manual', headers: {accept: 'application/json'}, signal: AbortSignal.timeout(15_000)})
+				res = viaPublicDns ? await publicFetch(url) : await fetchImpl(url, {method: 'GET', redirect: 'manual', headers: {accept: 'application/json'}, signal: AbortSignal.timeout(15_000)})
 			} catch (e) {
-				// The low-level reason (ENOTFOUND: this computer's DNS has no answer; ECONNREFUSED: a local DNS
-				// entry points somewhere that isn't Cloudflare; a certificate error: something else answered).
-				const why = String(e?.cause?.code ?? e?.code ?? e?.name ?? 'error').slice(0, 40)
-				return {ok: false, code: 'unverified', detail: `couldn’t reach https://${hostname}${path} (${why})`}
+				let err = e
+				// This computer's DNS had no answer: ask Cloudflare's public DNS instead, for this and the rest.
+				if (!viaPublicDns && publicFetch && isDnsFailure(e)) {
+					viaPublicDns = true
+					try {
+						res = await publicFetch(url)
+					} catch (e2) {
+						err = e2
+					}
+				}
+				if (!res) {
+					// The low-level reason (ENOTFOUND: no DNS answer; ECONNREFUSED: a local DNS entry points
+					// somewhere that isn't Cloudflare; a certificate error: something else answered).
+					const why = String(err?.cause?.code ?? err?.code ?? err?.name ?? 'error').slice(0, 40)
+					return {ok: false, code: 'unverified', detail: `couldn’t reach ${url} (${why}${viaPublicDns ? ', also through public DNS' : ''})`}
+				}
 			}
 			res.body?.cancel?.().catch?.(() => {})
 			const answer = probeAnswer(res)
 			if (answer === 'exposed') return {ok: false, code: 'unprotected', detail: `${path} answered HTTP ${res.status} without asking anyone to sign in`}
 			seen.add(answer)
 		}
-		return {ok: true, seen: [...seen].sort()}
+		return {ok: true, seen: [...seen].sort(), ...(viaPublicDns ? {viaPublicDns: true} : {})}
 	}
 	// Is what the website set up for this tunnel acceptable to run? Checked on every status read.
 	async function ingressPolicy(snap) {
@@ -470,7 +520,16 @@ export function createTunnel({
 		const contractOk = snap.protectionMode == null || (snap.protectionMode === 'cloudflare_access' && snap.contractVersion === 1) || ssoOnly
 		if (snap.ingress === 'protected_route' && snap.remoteAccess === true && snap.remoteState === 'enabled' && snap.hostname && contractOk) {
 			const p = await probeSafe(snap.hostname)
-			return p.ok ? {ok: true, mode: 'protected_route', hostname: snap.hostname, at: now(), seen: p.seen} : p
+			if (p.ok) return {ok: true, mode: 'protected_route', hostname: snap.hostname, at: now(), seen: p.seen}
+			// Behind this server's own sign-in gate, not reaching the address from here is a missing double
+			// check, not a risk: the gate guards every request, and passes its local test right now. The
+			// website checked the address from outside before opening it. Under Cloudflare Access (v1) the
+			// outside check is the only proof, so it still holds the connector back; an answer that reached
+			// the address unprotected always does.
+			if (p.code === 'unverified' && ssoOnly && localGate && (await localGate(snap.hostname).catch(() => false))) {
+				return {ok: true, mode: 'protected_route', hostname: snap.hostname, at: now(), seen: ['local_gate'], outsideUnverified: p.detail}
+			}
+			return p
 		}
 		return {ok: false, code: 'unsafe', detail: `ingress “${snap.ingress ?? 'none'}”, remote access ${snap.remoteAccess === true ? 'on' : 'off'}`}
 	}
@@ -570,6 +629,7 @@ export function createTunnel({
 		if (snap.hostname) state.hostname = snap.hostname
 		if (snap.healthy && state.enabled) state.lastHealthyAt = now()
 		const policy = await ingressPolicy(snap)
+		if (policy.outsideUnverified && live.policy?.outsideUnverified !== policy.outsideUnverified) log(`[connect] couldn’t check the address from here (${policy.outsideUnverified}); this server’s own sign-in gate passes its local test, so the connector runs`)
 		live.policy = policy
 		if (!policy.ok && policy.code === 'unverified') {
 			// Can't confirm the protection right now (no internet?): run nothing remote-reachable until we can.

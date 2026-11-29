@@ -103,7 +103,7 @@ function machine({version = '2026.11.2', others = ['cloudflared.service loaded a
 	return m
 }
 
-async function setup({mach = machine(), pinned, connectOpts = {}} = {}) {
+async function setup({mach = machine(), pinned, connectOpts = {}, tunnelOverrides = {}} = {}) {
 	const root = await mkdtemp(join(os.tmpdir(), 'modc-tunnel-'))
 	const site = website()
 	let clock = Date.parse('2026-11-24T06:00:00Z')
@@ -117,7 +117,8 @@ async function setup({mach = machine(), pinned, connectOpts = {}} = {}) {
 		autoStart: false,
 		now: () => clock,
 		log: (m) => logs.push(m),
-		tunnelOptions: {unitDir: join(root, 'units'), sh: mach.sh, systemPaths: [bin], random: () => 0.5, ...(pinned ? {pinned, arch: 'amd64'} : {})},
+		// No real DNS or local ports in tests: the public-DNS retry and the local gate test are stand-ins.
+		tunnelOptions: {unitDir: join(root, 'units'), sh: mach.sh, systemPaths: [bin], random: () => 0.5, publicFetch: () => Promise.reject(Object.assign(new Error('no network in tests'), {code: 'ENETUNREACH'})), localGate: async () => false, ...(pinned ? {pinned, arch: 'amd64'} : {}), ...tunnelOverrides},
 		...connectOpts,
 	}
 	const connect = createConnect(opts)
@@ -605,7 +606,7 @@ test('Access can’t be confirmed (offline): paused with the token kept, back by
 		await t.tunnel.tick()
 		let s = (await t.connect.status()).tunnel
 		assert.equal(s.problem, 'protection_unverified')
-		assert.match(s.problemDetail, /couldn’t reach https:\/\/.+\/api\/health \(ENOTFOUND\)/, 'the reason is shown, so the owner knows it is this computer’s DNS')
+		assert.match(s.problemDetail, /couldn’t reach https:\/\/.+\/api\/health \(ENETUNREACH, also through public DNS\)/, 'the reason is shown, so the owner knows it is this computer’s DNS')
 		assert.equal(t.mach.units[UNIT].active, 'inactive')
 		assert.equal(await readFile(t.tokenFile, 'utf8'), TOKEN_1)
 		protectedRoute(t)
@@ -757,6 +758,79 @@ test('pairing without autoConnect leaves the connector for the owner to turn on'
 	const t = await setup()
 	try {
 		assert.equal((await t.connect.status()).tunnel.enabled, false)
+	} finally {
+		await t.cleanup()
+	}
+})
+
+// A home router (or Pi-hole, or the ISP) can keep a "doesn't exist" answer for this address for up to 30
+// minutes (2026-11-28 on nodezero after a re-setup). That alone mustn't hold a setup back.
+const dnsFail = () => Promise.reject(Object.assign(new TypeError('fetch failed'), {cause: {code: 'ENOTFOUND'}}))
+test('this computer’s DNS has no answer for the address: checked through public DNS instead, and runs', async () => {
+	const asked = []
+	const t = await setup({tunnelOverrides: {publicFetch: async (url) => (asked.push(url), {status: 302, headers: {get: (k) => (k === 'location' ? ACCESS_LOGIN : null)}})}})
+	try {
+		protectedRoute(t, dnsFail)
+		const s = (await t.call('connect.tunnel.enable')).tunnel
+		assert.equal(s.block, null)
+		assert.equal(s.problem, null)
+		assert.equal(t.mach.units[UNIT].active, 'active')
+		assert.deepEqual(asked, PROBE_PATHS.map((p) => `https://nodezero.myowndatacenter.com${p}`), 'every path checked through public DNS')
+	} finally {
+		await t.cleanup()
+	}
+})
+test('through public DNS the address answers without a sign-in: stopped as unprotected', async () => {
+	const t = await setup({tunnelOverrides: {publicFetch: async () => ({status: 200, headers: {get: () => null}})}})
+	try {
+		protectedRoute(t, dnsFail)
+		await t.call('connect.tunnel.enable')
+		assert.equal((await t.connect.status()).tunnel.block?.code, 'unprotected')
+		assert.notEqual(t.mach.units[UNIT]?.active, 'active', 'never started')
+	} finally {
+		await t.cleanup()
+	}
+})
+test('behind this server’s own gate (v2), an address it can’t reach from here runs once the gate passes its local test', async () => {
+	let gateOk = true
+	const t = await setup({tunnelOverrides: {localGate: async (h) => (assert.equal(h, 'nodezero.myowndatacenter.com'), gateOk)}})
+	try {
+		protectedRoute(t, dnsFail)
+		v2Status(t)
+		const s = (await t.call('connect.tunnel.enable')).tunnel
+		assert.equal(s.block, null)
+		assert.equal(s.problem, null)
+		assert.equal(t.mach.units[UNIT].active, 'active')
+		assert.ok(t.logs.some((l) => /own sign-in gate passes its local test/.test(l)))
+		// The local gate test fails: no proof either way, so the connector pauses.
+		gateOk = false
+		t.advance(5 * 60_000)
+		await t.tunnel.tick()
+		assert.equal((await t.connect.status()).tunnel.problem, 'protection_unverified')
+		assert.equal(t.mach.units[UNIT].active, 'inactive')
+	} finally {
+		await t.cleanup()
+	}
+})
+test('behind Cloudflare Access (v1), not reaching the address still pauses the connector, whatever the local gate says', async () => {
+	const t = await setup({tunnelOverrides: {localGate: async () => true}})
+	try {
+		protectedRoute(t, dnsFail)
+		await t.call('connect.tunnel.enable')
+		assert.equal((await t.connect.status()).tunnel.problem, 'protection_unverified')
+		assert.notEqual(t.mach.units[UNIT]?.active, 'active')
+	} finally {
+		await t.cleanup()
+	}
+})
+test('an error that isn’t DNS (connection refused: a local entry pointing elsewhere) isn’t retried through public DNS', async () => {
+	let asked = 0
+	const t = await setup({tunnelOverrides: {publicFetch: async () => (asked++, {status: 530, headers: {get: () => null}})}})
+	try {
+		protectedRoute(t, () => Promise.reject(Object.assign(new TypeError('fetch failed'), {cause: {code: 'ECONNREFUSED'}})))
+		await t.call('connect.tunnel.enable')
+		assert.equal(asked, 0)
+		assert.equal((await t.connect.status()).tunnel.problem, 'protection_unverified')
 	} finally {
 		await t.cleanup()
 	}

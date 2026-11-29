@@ -4,6 +4,15 @@ export type Release = {version: string; date: string; title: string; added?: str
 
 export const CHANGELOG: Release[] = [
 	{
+		version: '0.9.109.3',
+		date: '2026-11-28',
+		title: 'Pre-release: a home router can’t stall remote access',
+		fixed: [
+			'If your router (or Pi-hole, or internet provider) still says your address doesn’t exist, for example right after setting it up again, this server now asks Cloudflare’s DNS directly, so the connector starts instead of waiting up to 30 minutes.',
+			'Behind your MODC sign-in, the connector also runs when this server can’t reach its own address at all, as long as its own sign-in gate passes its local test. An address that answers without a sign-in still stops it. Behind Cloudflare’s sign-in the outside check is still required.',
+		],
+	},
+	{
 		version: '0.9.109.2',
 		date: '2026-11-28',
 		title: 'Pre-release: says why the connector is paused',

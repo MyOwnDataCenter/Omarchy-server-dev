@@ -22,7 +22,7 @@ import os from 'node:os'
 import {join} from 'node:path'
 
 import {plainObject, readJsonState, writeAtomic} from './atomic.mjs'
-import {createTunnel} from './connect-tunnel.mjs'
+import {createTunnel, publicDnsFetch} from './connect-tunnel.mjs'
 import {createRemoteAccess} from './connect-remote.mjs'
 import {createSso} from './connect-sso.mjs'
 import http from 'node:http'
@@ -120,6 +120,11 @@ export function createConnect({dataDir, apiBase = CONNECT_API, fetchImpl = fetch
 		now,
 		autoStart,
 		log,
+		publicFetch: (url) => publicDnsFetch(url),
+		localGate: async (hostname) => {
+			const r = await localBoundaryHolds(hostname, 'modc_sso')
+			return r.isolated && r.ssoOnlyGate
+		},
 		...tunnelOptions,
 	})
 	// Remote access (API v1): the website's settings for the gate, and the emergency switch.
