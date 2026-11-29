@@ -713,7 +713,8 @@ def _reboot_required(read_file=read, list_dir=os.listdir, exists=os.path.exists,
     """Detect whether a kernel/system update requires a reboot (Debian/Ubuntu/Arch/Omarchy)."""
     if exists("/var/run/reboot-required"):
         return True, "System updates require a restart"
-    rel = kernel if kernel is not None else os.uname().release
+    # Windows has no os.uname (and no /usr/lib/modules): there it simply reports no restart needed.
+    rel = kernel if kernel is not None else (os.uname().release if hasattr(os, "uname") else "")
     if rel and exists("/usr/lib/modules"):
         try:
             mods = list_dir("/usr/lib/modules")

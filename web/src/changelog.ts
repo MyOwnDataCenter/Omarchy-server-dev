@@ -4,7 +4,7 @@ export type Release = {version: string; date: string; title: string; added?: str
 
 export const CHANGELOG: Release[] = [
 	{
-		version: '0.9.108.1',
+		version: '0.9.109.1',
 		date: '2026-11-28',
 		title: 'Pre-release: reach this server from anywhere with MODC Connect',
 		added: [
@@ -12,6 +12,14 @@ export const CHANGELOG: Release[] = [
 			'Pair this server with your account on myowndatacenter.com and choose its address. The website sets up a private tunnel; nothing on your network has to be opened.',
 			'Open your address from anywhere and sign in with your myowndatacenter.com account. Only you get in; everyone else is refused by this server’s own sign-in gate.',
 			'Settings → MODC Connect shows whether remote access is on, and can turn it off from here at any time.',
+		],
+	},
+	{
+		version: '0.9.109',
+		date: '2026-11-28',
+		title: 'Windows computers can join again',
+		fixed: [
+			'Adding a Windows computer failed at “Enrolling” with an error about os.uname. Why: a check for whether Linux needs a restart ran on Windows too, where that call does not exist. On Windows it now reports no restart needed.',
 		],
 	},
 	{
