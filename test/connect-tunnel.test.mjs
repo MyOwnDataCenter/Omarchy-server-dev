@@ -600,11 +600,12 @@ test('Access can’t be confirmed (offline): paused with the token kept, back by
 	try {
 		protectedRoute(t)
 		await t.call('connect.tunnel.enable')
-		protectedRoute(t, () => Promise.reject(new TypeError('fetch failed')))
+		protectedRoute(t, () => Promise.reject(Object.assign(new TypeError('fetch failed'), {cause: {code: 'ENOTFOUND'}})))
 		t.advance(5 * 60_000)
 		await t.tunnel.tick()
 		let s = (await t.connect.status()).tunnel
 		assert.equal(s.problem, 'protection_unverified')
+		assert.match(s.problemDetail, /couldn’t reach https:\/\/.+\/api\/health \(ENOTFOUND\)/, 'the reason is shown, so the owner knows it is this computer’s DNS')
 		assert.equal(t.mach.units[UNIT].active, 'inactive')
 		assert.equal(await readFile(t.tokenFile, 'utf8'), TOKEN_1)
 		protectedRoute(t)

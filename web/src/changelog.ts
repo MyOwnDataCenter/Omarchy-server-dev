@@ -4,6 +4,14 @@ export type Release = {version: string; date: string; title: string; added?: str
 
 export const CHANGELOG: Release[] = [
 	{
+		version: '0.9.109.2',
+		date: '2026-11-28',
+		title: 'Pre-release: says why the connector is paused',
+		fixed: [
+			'When this server can’t reach its own address to check it’s protected, Settings → MODC Connect now shows the reason (for example ENOTFOUND: this computer’s DNS has no answer for the address) instead of guessing “no internet?”. The connector stays paused until the check works.',
+		],
+	},
+	{
 		version: '0.9.109.1',
 		date: '2026-11-28',
 		title: 'Pre-release: reach this server from anywhere with MODC Connect',

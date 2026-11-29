@@ -140,6 +140,7 @@ export type TunnelStatus = {
 	tokenIssuedAt: number | null
 	block: null | {code: string; message: string; recovery: string; detail?: string | null; at: number}
 	problem: null | string
+	problemDetail?: string | null
 	nextCheckAt: number | null
 	cloudflared: {installed: boolean; version: string | null; compatible: boolean; source: null | 'system' | 'managed'; installable: boolean; pinnedVersion: string; minimum: string; installing: boolean}
 	service: {state: string; since: number | null; restarts: number; failing: boolean; running?: boolean}
@@ -154,7 +155,7 @@ const TUNNEL_PROBLEM: Record<string, string> = {
 	token_wait: 'The tunnel key was asked for several times this hour. It waits before asking again.',
 	service: 'The connector service didn’t start. Its log: journalctl --user -u modc-cloudflared',
 	cloudflared: 'cloudflared is missing or too old on this computer. Install it below.',
-	protection_unverified: 'Couldn’t confirm that Cloudflare Access guards your address (no internet?), so the connector is paused. It checks again in 5 minutes.',
+	protection_unverified: 'This server couldn’t reach its own address to check it’s protected, so the connector is paused. It checks again in 5 minutes.',
 }
 const PROVISIONING_LABEL: Record<string, string> = {provisioning: 'Being set up', active: 'Ready', failed: 'Failed', deleting: 'Being removed', unknown: 'Unknown'}
 
@@ -267,7 +268,7 @@ function TunnelSection({t, busy, run, now}: {t: TunnelStatus; busy: boolean; run
 				<p className="muted connect-note" role="status">
 					{t.service.failing ? 'The connector keeps stopping. Its log: journalctl --user -u modc-cloudflared. ' : ''}
 					{t.rotationRequired ? 'The website is still replacing this tunnel’s credentials; the connector picks up the new key when it’s done. ' : ''}
-					{t.problem ? TUNNEL_PROBLEM[t.problem] ?? '' : ''}
+					{t.problem ? TUNNEL_PROBLEM[t.problem] ?? '' : ''}{t.problemDetail ? ` (${t.problemDetail})` : ''}
 				</p>
 			)}
 		</>

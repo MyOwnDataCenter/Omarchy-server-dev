@@ -449,8 +449,11 @@ export function createTunnel({
 			let res
 			try {
 				res = await fetchImpl(`https://${hostname}${path}`, {method: 'GET', redirect: 'manual', headers: {accept: 'application/json'}, signal: AbortSignal.timeout(15_000)})
-			} catch {
-				return {ok: false, code: 'unverified', detail: `couldn’t reach https://${hostname}${path}`}
+			} catch (e) {
+				// The low-level reason (ENOTFOUND: this computer's DNS has no answer; ECONNREFUSED: a local DNS
+				// entry points somewhere that isn't Cloudflare; a certificate error: something else answered).
+				const why = String(e?.cause?.code ?? e?.code ?? e?.name ?? 'error').slice(0, 40)
+				return {ok: false, code: 'unverified', detail: `couldn’t reach https://${hostname}${path} (${why})`}
 			}
 			res.body?.cancel?.().catch?.(() => {})
 			const answer = probeAnswer(res)
@@ -570,7 +573,9 @@ export function createTunnel({
 		live.policy = policy
 		if (!policy.ok && policy.code === 'unverified') {
 			// Can't confirm the protection right now (no internet?): run nothing remote-reachable until we can.
+			if (live.problem !== 'protection_unverified' || live.unverifiedDetail !== policy.detail) log(`[connect] connector paused: ${policy.detail}`)
 			live.problem = 'protection_unverified'
+			live.unverifiedDetail = policy.detail
 			await stopService()
 			await save()
 			return schedule(STATUS_EVERY_MS)
@@ -680,6 +685,7 @@ export function createTunnel({
 			tokenIssuedAt: state.tokenIssuedAt ?? null,
 			block,
 			problem: live.problem,
+			problemDetail: live.problem === 'protection_unverified' ? live.unverifiedDetail ?? null : null,
 			nextCheckAt: live.nextAt,
 			cloudflared: {installed: bin.installed, version: bin.version, compatible: bin.compatible, source: bin.source, installable: !!pinned.sha256[arch], pinnedVersion: pinned.version, minimum: MIN_VERSION.join('.'), installing: live.installing},
 			service: {state: svc.active, since: svc.since, restarts: svc.restarts, failing: svc.active === 'failed' || svc.restarts >= 5, running: svc.active === 'active' || svc.active === 'activating'},
