@@ -6,7 +6,7 @@ import {canStartMove, initialMoveMode, moveDestinations} from '../web/src/fleet/
 
 const sheet = readFileSync(new URL('../web/src/fleet/MoveGuestSheet.tsx', import.meta.url), 'utf8')
 const vm = readFileSync(new URL('../web/src/machines/pveDetail.tsx', import.meta.url), 'utf8')
-const phone = readFileSync(new URL('../web/src/screens/Machines.tsx', import.meta.url), 'utf8')
+const phone = readFileSync(new URL('../web/src/machines/page/VmMachinePage.tsx', import.meta.url), 'utf8')
 const containers = readFileSync(new URL('../web/src/containers/Containers.tsx', import.meta.url), 'utf8')
 
 test('destinations are other computers that can run the guest', () => {

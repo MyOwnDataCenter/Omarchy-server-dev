@@ -21,7 +21,7 @@ test('storage opens in its own panel and closes back to the machine', async () =
 	assert.match(guest, /onOpenStorage\(\{agentId: agent\.id, name: machine\.name\}\)/)
 	assert.doesNotMatch(guest, /StoragePage/)
 
-	const machines = await read('../web/src/screens/Machines.tsx')
+	const machines = await read('../web/src/machines/page/VmMachinePage.tsx')
 	assert.match(machines, /if \(storage\) return <StoragePanel bare=\{bare\} target=\{storage\} onClose=\{\(\) => setStorage\(null\)\} \/>/)
 	assert.match(machines, /onOpenStorage=\{setStorage\}/)
 
