@@ -146,3 +146,102 @@ test('an imported Compose file gets no more than a store app would: host folders
 	assert.deepEqual([...detail.permissions].sort(), ['containers', 'privileged', 'refused'])
 	await assert.rejects(apps.procedures['apps.install'].run({appId: 'agent', grant: []}), /never gives an app: \/etc/)
 })
+
+import net from 'node:net'
+import {portIsFixed, publishedHostPorts} from '../omarchyd/apps.mjs'
+
+function hold(port, host = '0.0.0.0') {
+	return new Promise((resolve, reject) => {
+		const s = net.createServer()
+		s.once('error', reject)
+		s.listen(port, host, () => resolve(s))
+	})
+}
+async function freePort() {
+	const s = await hold(0)
+	const p = s.address().port
+	await new Promise((r) => s.close(r))
+	return p
+}
+async function harness(t) {
+	const root = await realpath(await mkdtemp(join(os.tmpdir(), 'compose-ports-')))
+	t.after(() => rm(root, {recursive: true, force: true}))
+	const prevDockerHost = process.env.DOCKER_HOST
+	t.after(() => {
+		if (prevDockerHost === undefined) delete process.env.DOCKER_HOST
+		else process.env.DOCKER_HOST = prevDockerHost
+	})
+	await writeFile(join(root, 'podman.sock'), '')
+	process.env.DOCKER_HOST = `unix://${join(root, 'podman.sock')}`
+	const up = new Set()
+	const run = async (cmd, args) => {
+		if (cmd === 'docker-compose') {
+			if (args[0] === 'version') return 'Docker Compose version v2.30.0'
+			const verb = args.find((a) => ['up', 'stop', 'restart', 'pull', 'ps', 'down'].includes(a))
+			if (verb === 'up' || verb === 'restart') up.add(args[1])
+			if (verb === 'stop' || verb === 'down') up.delete(args[1])
+			if (verb === 'ps') return JSON.stringify([{Service: 'web', State: up.has(args[1]) ? 'running' : 'exited'}])
+			return ''
+		}
+		if (cmd === 'podman') {
+			if (args[0] === 'info') return '{}'
+			if (args[0] === 'ps') return JSON.stringify([...up].map((p) => ({Labels: {'com.docker.compose.project': p}, State: 'running'})))
+			return ''
+		}
+		return ''
+	}
+	const apps = createApps({dataDir: join(root, 'data'), home: join(root, 'home'), gatewayHost: '127.0.0.1', defaultStores: [], systemApps: null, run})
+	t.after(() => apps.close())
+	const settle = async (id) => {
+		let row
+		for (let i = 0; i < 150; i++) {
+			row = (await apps.procedures['apps.list'].run()).find((a) => a.id === id)
+			if (row && row.state !== 'installing') return row
+			await new Promise((r) => setTimeout(r, 40))
+		}
+		return row
+	}
+	return {apps, settle}
+}
+
+test('which published ports are found, and which can move', () => {
+	const list = publishedHostPorts('services:\n  a:\n    image: x\n    ports:\n      - "3000:80"\n      - 127.0.0.1:9000:9000\n      - "53:53/udp"\n      - "${MCP_PORT:-8001}:8001"\n      - 9100-9105:9100-9105\n      - "7000"\n      - target: 22\n        published: "2222"\n  b:\n    image: y\n    network_mode: host\n    ports: ["5000:5000"]\n')
+	assert.deepEqual(list.map((p) => [p.service, p.host, p.proto]), [['a', 3000, 'tcp'], ['a', 53, 'udp'], ['a', 8001, 'tcp'], ['a', 2222, 'tcp']])
+	assert.equal(portIsFixed(8001), false)
+	assert.equal(portIsFixed(8001, 'udp'), true)
+	assert.equal(portIsFixed(32400), true)
+	assert.equal(portIsFixed(443), true)
+})
+
+test('an extra port another program holds moves to a free one, and the app shows where it went', async (t) => {
+	const {apps, settle} = await harness(t)
+	const busy = await freePort()
+	const holder = await hold(busy)
+	t.after(() => holder.close())
+	const out = await apps.procedures['apps.importCompose'].run({name: 'Mapper', compose: `services:\n  web:\n    image: example/mapper:1\n    ports:\n      - "3000:80"\n      - "${busy}:8001"\n`}, OWNER)
+	await apps.procedures['apps.install'].run({appId: out.appId})
+	const row = await settle(out.appId)
+	assert.equal(row.state, 'running', row.error)
+	assert.equal(row.movedPorts.length, 1)
+	assert.equal(row.movedPorts[0].from, busy)
+	assert.ok(row.movedPorts[0].to !== busy && row.movedPorts[0].to >= 10_000)
+	const ran = YAML.parse(await readFile(join(apps.appDirFor(out.appId), 'compose.omarchy.yml'), 'utf8'))
+	assert.ok(ran.services.web.ports.includes(`${row.movedPorts[0].to}:8001`), JSON.stringify(ran.services.web.ports))
+
+	// An update keeps the same move, even with the old port free again.
+	holder.close()
+	await apps.procedures['apps.update'].run({appId: out.appId})
+	const again = await settle(out.appId)
+	assert.deepEqual(again.movedPorts, row.movedPorts)
+})
+
+test('a port other devices look for (UDP, or a known one) does not move: the install stops first and says who has it', async (t) => {
+	const {apps, settle} = await harness(t)
+	const busy = await freePort()
+	const first = await apps.procedures['apps.importCompose'].run({name: 'Relay One', compose: `services:\n  web:\n    image: example/relay:1\n    ports:\n      - "3000:80"\n      - "${busy}:${busy}/udp"\n`}, OWNER)
+	await apps.procedures['apps.install'].run({appId: first.appId})
+	assert.equal((await settle(first.appId)).state, 'running')
+	const second = await apps.procedures['apps.importCompose'].run({name: 'Relay Two', compose: `services:\n  web:\n    image: example/relay:1\n    ports:\n      - "3000:80"\n      - "${busy}:${busy}/udp"\n`}, OWNER)
+	await assert.rejects(apps.procedures['apps.install'].run({appId: second.appId}), new RegExp(`needs port ${busy} \\(UDP\\), and Relay One already uses it`))
+	assert.equal((await apps.procedures['apps.list'].run()).some((a) => a.id === second.appId), false, 'nothing was installed')
+})

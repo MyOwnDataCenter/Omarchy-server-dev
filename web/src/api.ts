@@ -283,6 +283,8 @@ export type UserApp = {
 	torOnly?: boolean
 	/** LAN port of a published job API. The token is credentials.defaultPassword. */
 	apiPort?: number
+	/** Extra ports that were taken when it installed, and the free ones it uses instead. */
+	movedPorts?: {from: number; to: number}[]
 	credentials?: {defaultUsername?: string; defaultPassword?: string; showBeforeOpen?: boolean; label?: string}
 	dependencies?: string[]
 	error?: string
