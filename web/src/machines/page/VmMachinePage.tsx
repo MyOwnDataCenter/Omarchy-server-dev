@@ -12,10 +12,12 @@ import {useBackups, useMachineAction, useMachineDetails, when, type MachineDetai
 import {backupListView} from '../backupList'
 import {stopped} from '../panelKit'
 import {PortForwarding} from '../PortForwarding'
-import {CloudInitPanel, HardwarePanel, HistoryPanel, MonitorPanel, OptionsPanel, SummaryPanel, usePowerActions} from '../panels'
+import {BootOrder} from '../OptionsPanel'
+import {CloudInitPanel, HardwarePanel, HistoryPanel, MonitorPanel, PendingBanner, SummaryPanel, usePowerActions} from '../panels'
 import {BackupsSection} from './BackupsSection'
 import {FilesSection} from './FilesSection'
-import {snapshotFootnote} from './sections'
+import {OptionsSection} from './OptionsSection'
+import {autostartHint, snapshotFootnote} from './sections'
 import {SnapshotsSection} from './SnapshotsSection'
 import {DevicesPanel} from '../../usb'
 import {NixosConfigPanel} from '../../nixos/NixosConfigPanel'
@@ -93,7 +95,18 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack, bare}: {m
 		if (id === 'summary') return <SummaryPanel d={d} />
 		if (id === 'hardware') return <HardwarePanel d={d} />
 		if (id === 'cloudinit') return <CloudInitPanel d={d} />
-		if (id === 'options') return <OptionsPanel d={d} />
+		if (id === 'options')
+			return (
+				<VmOptions
+					d={d}
+					cloneDisabled={busy || !power.canStart || m.state === 'error'}
+					moveDisabled={busy}
+					deleteDisabled={busy}
+					onClone={() => void power.clone()}
+					onMove={() => setMoving(true)}
+					onDelete={() => void power.remove(onClose)}
+				/>
+			)
 		if (id === 'network') return <PortForwarding machine={m} />
 		if (id === 'devices') return <DevicesPanel guest={{kind: 'machine', id: m.id, name: m.name, hostId: m.hostId}} />
 		if (id === 'clips') return <GuestClips machine={m} />
@@ -175,28 +188,70 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack, bare}: {m
 						{section === 'backups' && (d ? <VmBackups d={d} folderBackups={sections.folderBackups} /> : sections.backups)}
 						{section === 'manage' && sections.manage}
 						{section !== 'summary' && section !== 'files' && section !== 'apps' && section !== 'storage' && section !== 'backups' && section !== 'manage' && panel(section)}
-						{section === 'options' && (
-							<>
-								<div className="actions mx-power">
-									<button className="action" onClick={power.clone} disabled={busy || !power.canStart || m.state === 'error'}>
-										<Icon name="copy" size={22} />
-										Clone
-									</button>
-									<button className="action" onClick={() => setMoving(true)} disabled={busy}>
-										<Icon name="share" size={22} />
-										Move to…
-									</button>
-								</div>
-								<button className="btn danger block" onClick={() => power.remove(onClose)} disabled={busy}>
-									<Icon name="trash" size={18} />
-									Delete machine
-								</button>
-							</>
-						)}
 					</>
 				)}
 			/>
 		</MachinePage>
+	)
+}
+
+function VmOptions({
+	d,
+	cloneDisabled,
+	moveDisabled,
+	deleteDisabled,
+	onClone,
+	onMove,
+	onDelete,
+}: {
+	d: MachineDetails
+	cloneDisabled: boolean
+	moveDisabled: boolean
+	deleteDisabled: boolean
+	onClone: () => void
+	onMove: () => void
+	onDelete: () => void
+}) {
+	const action = useMachineAction()
+	const [bootRev, setBootRev] = useState(0)
+	const o = d.options
+	const hint = autostartHint('vm')
+	const set = (input: Record<string, unknown>, done: string) => action.mutate({path: 'machines.updateOptions', input: {id: d.id, ...input}, done})
+	return (
+		<>
+			<PendingBanner d={d} />
+			<OptionsSection
+				notes={{
+					name: d.name,
+					value: o.notes,
+					disabled: action.isPending,
+					onRename: (name) => set({name}, 'Renamed'),
+					onSave: (notes) => set({notes}, 'Notes saved'),
+				}}
+				autostart={
+					hint
+						? {
+								on: o.onBoot,
+								order: String(o.startupOrder ?? ''),
+								delay: String(o.startupDelay ?? 0),
+								hint,
+								disabled: action.isPending,
+								onToggle: (on) => set({onBoot: on}, `Start at boot ${on ? 'on' : 'off'}`),
+								onSaveOrder: (order, delay) => set({startupOrder: order === '' ? null : Number(order), startupDelay: Number(delay) || 0}, 'Start order saved'),
+								extra: (
+									<div style={{padding: '0 12px 12px'}}>
+										<span>Boot order</span>
+										<BootOrder key={bootRev} d={d} onDone={() => setBootRev((n) => n + 1)} />
+									</div>
+								),
+							}
+						: undefined
+				}
+				protection={{on: o.protection, disabled: action.isPending, onToggle: (on) => set({protection: on}, `Protection ${on ? 'on' : 'off'}`)}}
+				copies={{onClone, onMove, cloneDisabled, moveDisabled}}
+				deleteMachine={{label: `Delete ${d.name}`, disabled: deleteDisabled, onDelete}}
+			/>
+		</>
 	)
 }
 

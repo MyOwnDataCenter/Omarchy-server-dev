@@ -27,6 +27,10 @@ export function HardwarePanel({d}: {d: MachineDetails}) {
 	const save = (path: string, input: Record<string, unknown>, done: string) => action.mutate({path, input: {id: d.id, ...input}, done}, {onSuccess: () => setOpen(null)})
 	const threads = node.data?.threads ?? 64
 	const maxMem = node.data ? Math.max(512, node.data.memoryTotalMb - 512) : 65536
+	const o = d.options
+	const flag = (k: 'agent' | 'tablet' | 'acpi' | 'kvm' | 'bootMenu', label: string, note: string) => (
+		<Toggle label={label} note={note} on={!!o[k]} disabled={action.isPending} onChange={(v) => action.mutate({path: 'machines.updateOptions', input: {id: d.id, [k]: v}, done: `${label} ${v ? 'on' : 'off'}`})} />
+	)
 	return (
 		<div className="mx-panel">
 			<PendingBanner d={d} />
@@ -97,6 +101,14 @@ export function HardwarePanel({d}: {d: MachineDetails}) {
 					<NicEdit h={h} models={node.data?.nicModels ?? ['virtio', 'e1000e', 'e1000', 'rtl8139']} onCancel={() => setOpen(null)} saving={action.isPending} onSave={(v) => save('machines.updateHardware', v, 'Network device updated')} />
 				</Row>
 			</Rows>
+			<div className="mx-flags">
+				{flag('agent', 'QEMU Guest Agent', 'Lets the server read the machine’s IP addresses and shut it down cleanly. Install qemu-guest-agent inside it.')}
+				{flag('tablet', 'Use tablet for pointer', 'The mouse follows your pointer exactly on the Desktop.')}
+				{flag('acpi', 'ACPI support', 'Needed for Shut down to work. Turn off only for very old systems.')}
+				{flag('kvm', 'KVM hardware virtualization', 'Much faster. Turn off only to troubleshoot.')}
+				{flag('bootMenu', 'Boot menu', 'Shows the firmware’s boot menu for 3 seconds at start (press Esc or F12).')}
+			</div>
+			<p className="muted mx-foot">Hardware-level options apply at the machine’s next start.</p>
 			<p className="muted mx-foot">
 				Changes made while {d.name} runs apply at its next start (Reboot here applies them). Networking is user-mode (passt): the machine shares the server’s address,
 				so use Port forwarding to reach services inside it.

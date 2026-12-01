@@ -1,17 +1,13 @@
-import {useState} from 'react'
-
 import {Icon} from '../icons'
 import {machineStatus} from '../ui'
-import {mib, rate, useMachineAction, useStats, when, type MachineDetails} from './api'
-import {Actions, Chart, PendingBanner} from './panelKit'
+import {mib, rate, useStats, when, type MachineDetails} from './api'
+import {Chart, PendingBanner} from './panelKit'
 import {cpuStatusText, memoryStatusText} from './statsWindow'
 
 export function SummaryPanel({d}: {d: MachineDetails}) {
 	const stats = useStats(d.id, d.state === 'running')
 	const pts = stats.data?.points ?? []
 	const last = stats.data?.last ?? pts.at(-1)
-	const action = useMachineAction()
-	const [notes, setNotes] = useState<string | null>(null)
 	const host = typeof location !== 'undefined' ? location.hostname : ''
 	const disk0 = d.hardware.disks.find((x) => x.device === 'disk')
 	return (
@@ -40,28 +36,6 @@ export function SummaryPanel({d}: {d: MachineDetails}) {
 							</>
 						) : null}
 					</dl>
-				</div>
-				<div className="mx-card">
-					<h4>
-						Notes
-						{notes === null && (
-							<button type="button" className="btn small ghost" onClick={() => setNotes(d.options.notes)}>
-								<Icon name="pencil" size={14} /> Edit
-							</button>
-						)}
-					</h4>
-					{notes === null ? (
-						<p className={d.options.notes ? 'mx-notes' : 'muted'}>{d.options.notes || 'No notes yet. Write down what this machine is for, logins, or anything else worth remembering.'}</p>
-					) : (
-						<>
-							<textarea className="field mx-textarea" aria-label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={6} maxLength={8000} />
-							<Actions
-								onCancel={() => setNotes(null)}
-								saving={action.isPending}
-								onSave={() => action.mutate({path: 'machines.updateOptions', input: {id: d.id, notes}, done: 'Notes saved'}, {onSuccess: () => setNotes(null)})}
-							/>
-						</>
-					)}
 				</div>
 			</div>
 			{d.errorMessage && (

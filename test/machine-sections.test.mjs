@@ -64,9 +64,15 @@ test('the virtual-machine snapshot confirm says Restore, and a busy container ca
 test('a virtual machine and a container render the shared sections', () => {
 	const vm = readFileSync(new URL('../web/src/machines/page/VmMachinePage.tsx', import.meta.url), 'utf8')
 	const container = readFileSync(new URL('../web/src/containers/ContainerDetail.tsx', import.meta.url), 'utf8')
-	for (const name of ['FilesSection', 'SnapshotsSection', 'BackupsSection']) {
+	for (const name of ['FilesSection', 'SnapshotsSection', 'BackupsSection', 'OptionsSection']) {
 		assert.match(vm, new RegExp(name))
 		assert.match(container, new RegExp(name))
+	}
+	assert.equal(vm.includes('<OptionsPanel'), false)
+	const hardware = readFileSync(new URL('../web/src/machines/HardwarePanel.tsx', import.meta.url), 'utf8')
+	for (const label of ['QEMU Guest Agent', 'Use tablet for pointer', 'ACPI support', 'KVM hardware virtualization', 'Boot menu']) {
+		assert.match(hardware, new RegExp(label))
+		assert.equal(vm.includes(label), false)
 	}
 })
 
@@ -74,6 +80,7 @@ test('options uses one order and the shared labels', () => {
 	const src = readFileSync(new URL('../web/src/machines/page/OptionsSection.tsx', import.meta.url), 'utf8')
 	assert.match(src, /Start at boot/)
 	assert.match(src, /Signing in/)
+	assert.match(src, /Root password/)
 	assert.match(src, /Protect from deleting/)
 	assert.match(src, /Clone/)
 	assert.match(src, /Move to…/)

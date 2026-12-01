@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
 
-const s = ['OptionsPanel.tsx', 'MonitorPanel.tsx', 'SummaryPanel.tsx'].map((name) => readFileSync(new URL(`../web/src/machines/${name}`, import.meta.url), 'utf8')).join('\n')
+const s = ['OptionsPanel.tsx', 'MonitorPanel.tsx', 'SummaryPanel.tsx'].map((name) => readFileSync(new URL(`../web/src/machines/${name}`, import.meta.url), 'utf8')).join('\n') + readFileSync(new URL('../web/src/machines/page/OptionsSection.tsx', import.meta.url), 'utf8')
 
 test('each boot order checkbox is named after its device', () => {
 	assert.match(s, /role="checkbox" aria-checked=\{x\.on\} aria-label=\{bootName\(d, x\.id\)\}/)

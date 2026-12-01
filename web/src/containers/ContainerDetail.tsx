@@ -13,7 +13,9 @@ import {isOwner} from '../isOwner'
 import {BackupsSection} from '../machines/page/BackupsSection'
 import {FilesSection} from '../machines/page/FilesSection'
 import {MachinePage} from '../machines/page/MachinePage'
+import {OptionsSection} from '../machines/page/OptionsSection'
 import {SnapshotsSection} from '../machines/page/SnapshotsSection'
+import {autostartHint} from '../machines/page/sections'
 import type {FeatureId, MachineCaps, MachinePowerState, PowerActionId} from '../machines/page/features'
 import {NixosConfigPanel} from '../nixos/NixosConfigPanel'
 import {containerAgent, linuxConnectorOs} from '../swarm/guestLink'
@@ -134,29 +136,6 @@ function Resources({c, busy, run}: {c: Container; busy: boolean; run: (path: str
 	)
 }
 
-function Boot({c, busy, run}: {c: Container; busy: boolean; run: (path: string, done?: string, extra?: Record<string, unknown>) => void}) {
-	const [order, setOrder] = useState(String(c.bootOrder))
-	const [delay, setDelay] = useState(String(c.bootDelay))
-	return (
-		<Group title="Start with the server" footer="Higher numbers start first and shut down last. The delay waits after starting this one, before the next.">
-			<SwitchRow label="Start when the server starts" on={c.autostart} disabled={busy} onChange={(autostart) => run('containers.setOptions', autostart ? `${c.name} starts with the server` : `${c.name} stays off after a restart`, {autostart})} />
-			{c.autostart && (
-				<div style={{display: 'flex', flexWrap: 'wrap', gap: 8, padding: '4px 12px 12px', alignItems: 'end'}}>
-					<div style={{flex: '1 1 120px', minWidth: 0}}>
-						<TextField id="b-order" label="Start order" value={order} onChange={setOrder} numeric />
-					</div>
-					<div style={{flex: '1 1 120px', minWidth: 0}}>
-						<TextField id="b-delay" label="Delay (s)" value={delay} onChange={setDelay} numeric />
-					</div>
-					<button type="button" className="btn small" disabled={busy || (order === String(c.bootOrder) && delay === String(c.bootDelay))} onClick={() => run('containers.setOptions', 'Saved', {bootOrder: Number(order || 0), bootDelay: Number(delay || 0)})}>
-						Save
-					</button>
-				</div>
-			)}
-		</Group>
-	)
-}
-
 function Backups({c, busy, all, folderBackups}: {c: Container; busy: boolean; all: Container[]; folderBackups?: ReactNode}) {
 	const hostId = c.hostId && c.hostId !== SERVER_FLEET_ID ? c.hostId : undefined
 	const list = useQuery({queryKey: ['containers.backups', c.hostId, c.name], queryFn: () => query<Backup[]>('containers.backups', {name: c.name, ...(hostId ? {hostId} : {})}), refetchInterval: c.job === 'backing up' ? 3000 : false})
@@ -191,38 +170,6 @@ function Backups({c, busy, all, folderBackups}: {c: Container; busy: boolean; al
 				) : null
 			}
 		/>
-	)
-}
-
-function NotesAndTags({c, busy, run}: {c: Container; busy: boolean; run: (path: string, done?: string, extra?: Record<string, unknown>) => void}) {
-	const [notes, setNotes] = useState(c.notes)
-	const [tags, setTags] = useState(c.tags.join(', '))
-	useEffect(() => setNotes(c.notes), [c.notes])
-	useEffect(() => setTags(c.tags.join(', ')), [c.tags.join(',')])
-	const changed = notes !== c.notes || tags !== c.tags.join(', ')
-	return (
-		<Group title="Notes and tags">
-			<div style={{padding: '4px 12px 12px'}}>
-				<TextField id="n-notes" label="Notes" value={notes} onChange={setNotes} area placeholder="What it’s for, how to reach it…" />
-				<TextField id="n-tags" label="Tags" value={tags} onChange={setTags} placeholder="dns, home" hint="Short words, separated by commas. The Machines search finds them." />
-				<button
-					type="button"
-					className="btn small"
-					disabled={busy || !changed}
-					onClick={() =>
-						run('containers.setOptions', 'Saved', {
-							notes,
-							tags: tags
-								.split(',')
-								.map((t) => t.trim())
-								.filter(Boolean),
-						})
-					}
-				>
-					<Icon name="check" size={14} /> Save
-				</button>
-			</div>
-		</Group>
 	)
 }
 
@@ -583,61 +530,83 @@ export function ContainerDetail({c, all, onBack, onOpen, page = false}: {c: Cont
 										},
 									]
 								: []),
-							{id: 'options', label: 'Options', body: (<div className="ct-col" style={{display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12, minWidth: 0}}>
-					<Boot key={`${c.bootOrder}-${c.bootDelay}`} c={c} busy={busy} run={run} />
-					<Group title="Signing in" footer="Terminal on this container is its own login. Sign in there as root with the password set here.">
-						<div style={{display: 'flex', flexWrap: 'wrap', gap: 8, padding: '10px 12px', alignItems: 'end'}}>
-							<div style={{flex: '1 1 160px', minWidth: 0}}>
-								<TextField id="ct-pw2" label="Root password" type="password" value={pw} onChange={setPw} placeholder="8 characters or more" />
-							</div>
-							<button type="button" className="btn small" disabled={busy || c.status !== 'running' || pw.length < 8} onClick={() => action.mutate({path: 'containers.setRootPassword', input: {name: c.name, password: pw, ...hostInput}, done: 'Root password set'}, {onSuccess: () => setPw('')})}>
-								<Icon name="key" size={14} /> Set
-							</button>
-						</div>
-					</Group>
-					<NotesAndTags c={c} busy={busy} run={run} />
-					<Group title="Copies">
-						<Row icon="copy" label="Clone" sub="A new container that starts as an exact copy" disabled={busy} onClick={() => (setCopy('clone'), setCopyName(`${c.name}-2`))} />
-						<Row icon="share" label="Move to…" sub="Run this container on another computer" disabled={busy} onClick={() => setMoving(true)} />
-						<Row icon="save" label="Save as a template" sub="Appears under Your templates when you make a new container" disabled={busy} onClick={() => (setCopy('template'), setCopyName(c.name))} />
-						{copy && (
-							<div style={{display: 'flex', flexWrap: 'wrap', gap: 8, padding: '4px 12px 12px', alignItems: 'end'}}>
-								<div style={{flex: '1 1 120px', minWidth: 0}}>
-									<TextField id="cp-name" label={copy === 'clone' ? 'Name of the copy' : 'Template name'} value={copyName} onChange={(v) => setCopyName(v.toLowerCase())} hint={copy === 'clone' ? nameProblemOf(copyName, taken) : nameProblemOf(copyName, [])} />
-								</div>
-								<button
-									type="button"
-									className="btn small"
-									disabled={action.isPending || !!(copy === 'clone' ? nameProblemOf(copyName, taken) : nameProblemOf(copyName, []))}
-									onClick={() =>
-										action.mutate(
-											copy === 'clone'
-												? {path: 'containers.clone', input: {name: c.name, as: copyName, ...hostInput}, done: `Cloning ${c.name} as ${copyName}`}
-												: {path: 'containers.saveTemplate', input: {name: c.name, template: copyName, ...hostInput}, done: `Saving ${c.name} as the template ${copyName}`},
-											{onSuccess: () => (copy === 'clone' && onOpen(copyName), setCopy(null))},
-										)
-									}
-								>
-									{copy === 'clone' ? 'Clone' : 'Save'}
-								</button>
-							</div>
-						)}
-					</Group>
-
-					<Group title="Protection">
-						<SwitchRow label="Protect from deleting" sub="While on, this container can’t be deleted, here or with Incus." on={c.protected} disabled={busy} onChange={(on) => run('containers.setOptions', on ? `${c.name} is protected` : `${c.name} can be deleted again`, {protected: on})} />
-					</Group>
-					<button
-						className="btn danger block"
-						disabled={action.isPending || c.protected || !!c.job}
-						onClick={async () => {
-							if (!(await confirm({title: `Delete ${c.name}?`, body: 'The container, its files and its snapshots are deleted. Backups stay. This can’t be undone.', confirm: 'Delete container', danger: true, icon: 'alert'}))) return
-							action.mutate({path: 'containers.delete', input: {name: c.name, ...hostInput}, done: `${c.name} deleted`}, {onSuccess: () => (dropPin(), onBack())})
+							{id: 'options', label: 'Options', body: (
+					<OptionsSection
+						notes={{
+							value: c.notes,
+							tags: c.tags.join(', '),
+							disabled: busy,
+							onSave: (notes, tags) =>
+								run('containers.setOptions', 'Saved', {
+									notes,
+									tags: (tags ?? '')
+										.split(',')
+										.map((t) => t.trim())
+										.filter(Boolean),
+								}),
 						}}
-					>
-						<Icon name="trash" size={18} /> {c.protected ? 'Protected from deleting' : 'Delete container'}
-					</button>
-							</div>)},
+						autostart={{
+							on: c.autostart,
+							order: String(c.bootOrder),
+							delay: String(c.bootDelay),
+							hint: autostartHint('container') ?? '',
+							disabled: busy,
+							onToggle: (autostart) => run('containers.setOptions', autostart ? `${c.name} starts with the server` : `${c.name} stays off after a restart`, {autostart}),
+							onSaveOrder: (order, delay) => run('containers.setOptions', 'Saved', {bootOrder: Number(order || 0), bootDelay: Number(delay || 0)}),
+						}}
+						signing={{
+							password: pw,
+							running: c.status === 'running',
+							busy,
+							onPassword: setPw,
+							onSet: () => action.mutate({path: 'containers.setRootPassword', input: {name: c.name, password: pw, ...hostInput}, done: 'Root password set'}, {onSuccess: () => setPw('')}),
+						}}
+						protection={{
+							on: c.protected,
+							note: 'While on, this container can’t be deleted, here or with Incus.',
+							disabled: busy,
+							onToggle: (on) => run('containers.setOptions', on ? `${c.name} is protected` : `${c.name} can be deleted again`, {protected: on}),
+						}}
+						copies={{
+							onClone: () => (setCopy('clone'), setCopyName(`${c.name}-2`)),
+							onMove: () => setMoving(true),
+							onTemplate: () => (setCopy('template'), setCopyName(c.name)),
+							cloneDisabled: busy,
+							moveDisabled: busy,
+							templateDisabled: busy,
+							form: copy ? (
+								<div style={{display: 'flex', flexWrap: 'wrap', gap: 8, padding: '4px 12px 12px', alignItems: 'end'}}>
+									<div style={{flex: '1 1 120px', minWidth: 0}}>
+										<TextField id="cp-name" label={copy === 'clone' ? 'Name of the copy' : 'Template name'} value={copyName} onChange={(v) => setCopyName(v.toLowerCase())} hint={copy === 'clone' ? nameProblemOf(copyName, taken) : nameProblemOf(copyName, [])} />
+									</div>
+									<button
+										type="button"
+										className="btn small"
+										disabled={action.isPending || !!(copy === 'clone' ? nameProblemOf(copyName, taken) : nameProblemOf(copyName, []))}
+										onClick={() =>
+											action.mutate(
+												copy === 'clone'
+													? {path: 'containers.clone', input: {name: c.name, as: copyName, ...hostInput}, done: `Cloning ${c.name} as ${copyName}`}
+													: {path: 'containers.saveTemplate', input: {name: c.name, template: copyName, ...hostInput}, done: `Saving ${c.name} as the template ${copyName}`},
+												{onSuccess: () => (copy === 'clone' && onOpen(copyName), setCopy(null))},
+											)
+										}
+									>
+										{copy === 'clone' ? 'Clone' : 'Save'}
+									</button>
+								</div>
+							) : undefined,
+						}}
+						deleteMachine={{
+							label: `Delete ${c.name}`,
+							disabled: action.isPending || c.protected || !!c.job,
+							onDelete: () =>
+								void confirm({title: `Delete ${c.name}?`, body: 'The container, its files and its snapshots are deleted. Backups stay. This can’t be undone.', confirm: 'Delete container', danger: true, icon: 'alert'}).then(
+									(ok) => ok && action.mutate({path: 'containers.delete', input: {name: c.name, ...hostInput}, done: `${c.name} deleted`}, {onSuccess: () => (dropPin(), onBack())}),
+								),
+						}}
+					/>
+							)},
 						]}
 					/>
 				</>

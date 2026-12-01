@@ -54,13 +54,7 @@ export function OptionsPanel({d}: {d: MachineDetails}) {
 			<div className="mx-flags">
 				{flag('onBoot', 'Start at boot', 'Starts with the server, in its start order.')}
 				{flag('protection', 'Protection', 'Prevents deleting this machine until it’s turned off.')}
-				{flag('agent', 'QEMU Guest Agent', 'Lets the server read the machine’s IP addresses and shut it down cleanly. Install qemu-guest-agent inside it.')}
-				{flag('tablet', 'Use tablet for pointer', 'The mouse follows your pointer exactly on the Desktop.')}
-				{flag('acpi', 'ACPI support', 'Needed for Shut down to work. Turn off only for very old systems.')}
-				{flag('kvm', 'KVM hardware virtualization', 'Much faster. Turn off only to troubleshoot.')}
-				{flag('bootMenu', 'Boot menu', 'Shows the firmware’s boot menu for 3 seconds at start (press Esc or F12).')}
 			</div>
-			<p className="muted mx-foot">Hardware-level options apply at the machine’s next start.</p>
 		</div>
 	)
 }
@@ -69,7 +63,7 @@ const bootName = (d: MachineDetails, id: string) => {
 	const x = d.hardware.disks.find((y) => y.id === id)
 	return x ? `${x.target}${x.device === 'cdrom' ? ' (CD/DVD)' : ''}` : id
 }
-function BootOrder({d, onDone}: {d: MachineDetails; onDone: () => void}) {
+export function BootOrder({d, onDone}: {d: MachineDetails; onDone: () => void}) {
 	const action = useMachineAction()
 	const all = useMemo(() => [...d.boot, ...d.hardware.disks.map((x) => x.id).filter((x) => !d.boot.includes(x)), ...(d.boot.includes('net') ? [] : ['net'])], [d])
 	const [list, setList] = useState(all.map((id) => ({id, on: d.boot.includes(id)})))
