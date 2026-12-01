@@ -32,9 +32,9 @@ function startFirstError(e: unknown) {
  * Terminal is the connector shell. Desktop is the virtual machine's screen.
  * Files and gauges use the guest's connector when it is installed.
  */
-export type GuestSections = {files?: ReactNode; apps?: ReactNode; storage?: ReactNode; backups?: ReactNode; manage?: ReactNode}
+export type GuestSections = {lead?: ReactNode; files?: ReactNode; apps?: ReactNode; storage?: ReactNode; backups?: ReactNode; manage?: ReactNode}
 
-export function GuestLive({machine, onOpenStore, onOpenDesktop, onOpenStorage, onBackups, onOpenTerminal, pin, tabs}: {machine: Machine; onOpenStore?: () => void; onOpenDesktop?: () => void; onOpenStorage: (target: {agentId: string; name: string}) => void; onBackups?: () => void; onOpenTerminal?: (agent: {id: string; name: string}, input?: string) => void; pin?: ReactNode; tabs: (sections: GuestSections) => ReactNode}) {
+export function GuestLive({machine, onOpenStore, onOpenDesktop, onOpenStorage, onBackups, onOpenTerminal, pin, tabs, inlineLead = false}: {machine: Machine; onOpenStore?: () => void; onOpenDesktop?: () => void; onOpenStorage: (target: {agentId: string; name: string}) => void; onBackups?: () => void; onOpenTerminal?: (agent: {id: string; name: string}, input?: string) => void; pin?: ReactNode; tabs: (sections: GuestSections) => ReactNode; inlineLead?: boolean}) {
 	const swarm = useSwarm()
 	const agent = guestAgent(swarm.data ?? [], machine.id)
 	const toast = useToast()
@@ -121,9 +121,8 @@ export function GuestLive({machine, onOpenStore, onOpenDesktop, onOpenStorage, o
 			</Suspense>
 		)
 	}
-	return (
+	const lead = (
 		<>
-			<MachineActions terminal={live && !!agent && agentMay(agent, 'terminal')} desktop={hostScreen || connectorDesktop} onTerminal={() => openTerminal()} onDesktop={() => (onOpenDesktop && machine.state === 'running' ? onOpenDesktop() : desk && agent ? desk.openConsole(`agent-${agent.id}`, machine.name) : setDesktop(true))} pin={pin} />
 			{swarm.isFetched && !agent && canInstall && (
 				<div className="primary-row">
 					<button type="button" className="btn primary" disabled={trying} onClick={() => runInstall()}>
@@ -135,7 +134,7 @@ export function GuestLive({machine, onOpenStore, onOpenDesktop, onOpenStorage, o
 					</span>
 				</div>
 			)}
-{swarm.isFetched && !agent && !canInstall && <p className="quiet">This operating system can’t run the connector. It runs on Linux with systemd or Alpine OpenRC.</p>}
+			{swarm.isFetched && !agent && !canInstall && <p className="quiet">This operating system can’t run the connector. It runs on Linux with systemd or Alpine OpenRC.</p>}
 			{(metrics || host || machine.diskSizeGb) && <LiveStats metrics={metrics ?? host} temp={typeof metrics?.temp === 'number' ? metrics.temp : null} diskSizeGb={machine.diskSizeGb ?? null} machineName={machine.name} />}
 			<MachineSeen
 				online={running}
@@ -150,26 +149,31 @@ export function GuestLive({machine, onOpenStore, onOpenDesktop, onOpenStorage, o
 					))}
 				</div>
 			)}
-			{tabs({
-				files:
-					live && agent && agentMay(agent, 'files') ? (
-						<Suspense fallback={<div className="skeleton" style={{height: 180, borderRadius: 16}} />}>
-							<MachineFiles scope={{kind: 'computer', id: agent.id, name: machine.name}} windowId={`guest:${machine.id}`} />
-						</Suspense>
-					) : undefined,
-				apps: live ? (
-					<Row icon="store" color="var(--accent)" label="App Store" sub={`Installs on ${machine.name}`} onClick={() => (haptic(6), onOpenStore ? onOpenStore() : openStore({id: machine.id, kind: 'guest', name: machine.name}))} />
-				) : undefined,
-				storage: <Row icon="disk" color="var(--teal)" label="Storage" sub={storageSub} onClick={() => (haptic(8), canStorage && agent ? onOpenStorage({agentId: agent.id, name: machine.name}) : setStorageNote(true))} />,
-				backups:
-					onBackups || (agent && agentMay(agent, 'backup')) ? (
-						<>
-							{onBackups ? <Row icon="history" color="var(--green)" label="Backups" sub="Back up this virtual machine’s disks" onClick={() => (haptic(8), onBackups())} /> : null}
-							{agent && agentMay(agent, 'backup') ? <Row icon="history" color="var(--green)" label="Folder backups" sub="Folders on this virtual machine, on a schedule" onClick={() => (haptic(8), setFolderBackups(true))} /> : null}
-						</>
-					) : undefined,
-				manage: agent ? <ConnectorControls a={agent} onTerminal={openTerminal} /> : undefined,
-			})}
+		</>
+	)
+	const sections: GuestSections = {
+		lead: inlineLead ? lead : undefined,
+		files:
+			live && agent && agentMay(agent, 'files') ? (
+				<Suspense fallback={<div className="skeleton" style={{height: 180, borderRadius: 16}} />}>
+					<MachineFiles scope={{kind: 'computer', id: agent.id, name: machine.name}} windowId={`guest:${machine.id}`} />
+				</Suspense>
+			) : undefined,
+		apps: live ? (
+			<Row icon="store" color="var(--accent)" label="App Store" sub={`Installs on ${machine.name}`} onClick={() => (haptic(6), onOpenStore ? onOpenStore() : openStore({id: machine.id, kind: 'guest', name: machine.name}))} />
+		) : undefined,
+		storage: <Row icon="disk" color="var(--teal)" label="Storage" sub={storageSub} onClick={() => (haptic(8), canStorage && agent ? onOpenStorage({agentId: agent.id, name: machine.name}) : setStorageNote(true))} />,
+		backups:
+			onBackups || (agent && agentMay(agent, 'backup')) ? (
+				<>
+					{onBackups ? <Row icon="history" color="var(--green)" label="Backups" sub="Back up this virtual machine’s disks" onClick={() => (haptic(8), onBackups())} /> : null}
+					{agent && agentMay(agent, 'backup') ? <Row icon="history" color="var(--green)" label="Folder backups" sub="Folders on this virtual machine, on a schedule" onClick={() => (haptic(8), setFolderBackups(true))} /> : null}
+				</>
+			) : undefined,
+		manage: agent ? <ConnectorControls a={agent} onTerminal={openTerminal} /> : undefined,
+	}
+	const sheets = (
+		<>
 			{storageNote && (
 				<Sheet open onClose={() => setStorageNote(false)} label="Storage">
 					<SheetHeader title="Storage" subtitle={machine.name} onClose={() => setStorageNote(false)} />
@@ -219,6 +223,22 @@ export function GuestLive({machine, onOpenStore, onOpenDesktop, onOpenStorage, o
 					<Console machine={{id: `agent-${agent.id}`, name: machine.name, state: 'running'}} onClose={() => setDesktop(false)} />
 				</Suspense>
 			)}
+		</>
+	)
+	if (inlineLead) {
+		return (
+			<>
+				{tabs(sections)}
+				{sheets}
+			</>
+		)
+	}
+	return (
+		<>
+			<MachineActions terminal={live && !!agent && agentMay(agent, 'terminal')} desktop={hostScreen || connectorDesktop} onTerminal={() => openTerminal()} onDesktop={() => (onOpenDesktop && machine.state === 'running' ? onOpenDesktop() : desk && agent ? desk.openConsole(`agent-${agent.id}`, machine.name) : setDesktop(true))} pin={pin} />
+			{lead}
+			{tabs(sections)}
+			{sheets}
 		</>
 	)
 }

@@ -23,6 +23,8 @@ import {agentMay, ConnectorControls, useSwarm} from '../swarm/Swarm'
 import {NixosConfigPanel} from '../nixos/NixosConfigPanel'
 import {isNixosOs, NIXOS_EXAMPLE_LXC} from '../nixos/example'
 import {machineUsernameOk} from '../machineForm'
+import {MachinePage} from '../machines/page/MachinePage'
+import type {FeatureId, MachineCaps, MachinePowerState, PowerActionId} from '../machines/page/features'
 import {Group, PortalRoot, Row, Sheet, SheetHeader, Spark, StatusPill, Switch, haptic, useConfirm, useToast} from '../ui'
 
 const MachineFiles = lazy(() => import('../screens/Files').then((m) => ({default: m.Files})))
@@ -860,7 +862,7 @@ function NotesAndTags({c, busy, run}: {c: Container; busy: boolean; run: (path: 
 	)
 }
 
-export function ContainerDetail({c, all, onBack, onOpen}: {c: Container; all: Container[]; onBack: () => void; onOpen: (name: string) => void}) {
+export function ContainerDetail({c, all, onBack, onOpen, page = false}: {c: Container; all: Container[]; onBack: () => void; onOpen: (name: string) => void; page?: boolean}) {
 	const action = useContainerAction()
 	const pins = usePins()
 	const confirm = useConfirm()
@@ -938,11 +940,36 @@ export function ContainerDetail({c, all, onBack, onOpen}: {c: Container; all: Co
 
 	// Not in Incus yet (still being created, cloned or restored, or that failed).
 	const placeholder = !!c.pending || c.job === 'creating'
-	return (
+	const containerCaps: MachineCaps = {
+		files: true,
+		apps: false,
+		storage: false,
+		network: true,
+		devices: false,
+		clips: false,
+		snapshots: true,
+		backups: true,
+		config: !!c.nixos,
+		manage: false,
+		hardware: false,
+		cloudinit: false,
+		monitor: false,
+		history: false,
+	}
+	const powerState: MachinePowerState = placeholder || c.job || pill.kind === 'busy' ? 'busy' : c.status === 'running' ? 'running' : c.status === 'frozen' ? 'paused' : c.status === 'stopped' ? 'stopped' : 'busy'
+	const featureSection = (tab === 'backup' ? 'backups' : tab) as FeatureId
+	const onContainerPower = (id: PowerActionId) => {
+		if (id === 'start' || id === 'resume') run('containers.start', c.status === 'frozen' ? `${c.name} is running` : `${c.name} is starting`)
+		else if (id === 'pause') run('containers.pause', `${c.name} is paused`)
+		else if (id === 'restart') run('containers.restart', `${c.name} is restarting`)
+		else if (id === 'shutdown') stop()
+		else if (id === 'stop') void confirm({title: `Force stop ${c.name}?`, body: 'Turns it off straight away, like pulling the plug: unsaved work inside it is lost.', confirm: 'Force stop', danger: true, icon: 'alert'}).then((ok) => ok && run('containers.forceStop', `${c.name} is off`))
+	}
+	const frame = (
 		<div className="ct-col" style={{display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12, minWidth: 0}}>
 			<MoveGuestSheet open={moving} onClose={() => setMoving(false)} kind="container" name={c.name} currentHostId={c.hostId || SERVER_FLEET_ID} />
 			{terminal}
-			{/* The same header as a virtual machine's page. */}
+			{!page && (
 			<SheetHeader
 				icon={
 					<span className="vm-os" style={{width: 64, height: 64, borderRadius: 19, background: osColor(c.os), color: '#fff'}}>
@@ -959,6 +986,7 @@ export function ContainerDetail({c, all, onBack, onOpen}: {c: Container; all: Co
 				}
 				onClose={onBack}
 			/>
+			)}
 			{c.error && (
 				<div className="error" role="alert">
 					<Icon name="alert" size={18} />
@@ -987,6 +1015,7 @@ export function ContainerDetail({c, all, onBack, onOpen}: {c: Container; all: Co
 				)
 			) : (
 				<>
+					{!page && (
 					<div className="actions mx-power">
 						{c.status !== 'running' ? (
 							<button className="action" disabled={busy} onClick={() => run('containers.start', c.status === 'frozen' ? `${c.name} is running` : `${c.name} is starting`)}>
@@ -1016,6 +1045,7 @@ export function ContainerDetail({c, all, onBack, onOpen}: {c: Container; all: Co
 							Force stop
 						</button>
 					</div>
+					)}
 
 					{canInstall && (
 						<div className="primary-row">
@@ -1027,7 +1057,7 @@ export function ContainerDetail({c, all, onBack, onOpen}: {c: Container; all: Co
 					{owner && c.status === 'running' && !agent && !linux && swarm.isFetched && (
 						<p className="quiet">This operating system can’t run the connector. It runs on Linux with systemd or Alpine OpenRC.</p>
 					)}
-					{agent && (
+					{!page && agent && (
 						<MachineActions
 							terminal={!!agent.online && agentMay(agent, 'terminal')}
 							desktop={false}
@@ -1042,7 +1072,7 @@ export function ContainerDetail({c, all, onBack, onOpen}: {c: Container; all: Co
 
 					{showEmbeddedContainerTerminal(c) ? (
 						<EmbeddedConsole name={c.name} hostId={c.hostId} onFull={() => setTerm('console')} />
-					) : c.status === 'running' && !(agent?.online && agentMay(agent, 'terminal')) ? (
+					) : page ? null : c.status === 'running' && !(agent?.online && agentMay(agent, 'terminal')) ? (
 						<div className="primary-row">
 							<button type="button" className="btn primary" onClick={() => setTerm('console')}>
 								<Icon name="terminal" size={20} /> Terminal
@@ -1077,6 +1107,7 @@ export function ContainerDetail({c, all, onBack, onOpen}: {c: Container; all: Co
 						</Sheet>
 					)}
 					<MachineTabs
+						list={!page}
 						label={`${c.name} sections`}
 						tab={tab}
 						onTab={setTab}
@@ -1261,5 +1292,24 @@ export function ContainerDetail({c, all, onBack, onOpen}: {c: Container; all: Co
 			)}
 		</div>
 	)
+	if (page) {
+		return (
+			<MachinePage
+				kind="container"
+				name={c.name}
+				status={pill}
+				caps={containerCaps}
+				powerState={powerState}
+				section={featureSection}
+				onSection={(id) => setTab(id === 'backups' ? 'backup' : id)}
+				onPower={onContainerPower}
+				terminal={{enabled: c.status === 'running', onOpen: () => (agent?.online && agentMay(agent, 'terminal') ? setAgentTerm('') : setTerm('console'))}}
+				pin={<PinButton pin={pin} name={c.name} />}
+			>
+				{frame}
+			</MachinePage>
+		)
+	}
+	return frame
 }
 

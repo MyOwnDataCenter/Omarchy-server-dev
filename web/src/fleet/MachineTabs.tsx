@@ -19,7 +19,7 @@ export type MachineTab = {id: string; label: string; body: ReactNode}
  * opening a section fetches it, so arrowing through the row must not load every one.
  * The panel is not a tab stop. Tab moves from the selected tab to the first control inside.
  */
-export function MachineTabs({label, tabs, tab, onTab}: {label: string; tabs: MachineTab[]; tab: string; onTab: (id: string) => void}) {
+export function MachineTabs({label, tabs, tab, onTab, list = true}: {label: string; tabs: MachineTab[]; tab: string; onTab: (id: string) => void; list?: boolean}) {
 	const listRef = useRef<HTMLDivElement>(null)
 	const selected = tabs.some((item) => item.id === tab) ? tab : tabs[0]?.id
 	const current = tabs.find((item) => item.id === selected)
@@ -36,6 +36,12 @@ export function MachineTabs({label, tabs, tab, onTab}: {label: string; tabs: Mac
 		if (next < 0) return
 		buttons[next]?.focus()
 	}
+	const panel = (
+		<div role="tabpanel" aria-labelledby={list ? `mtab-${current.id}` : undefined} tabIndex={-1} className="machine-tab-panel">
+			<div className="machine-tab-body">{current.body}</div>
+		</div>
+	)
+	if (!list) return panel
 	return (
 		<div className="machine-tabs">
 			<div
@@ -58,9 +64,7 @@ export function MachineTabs({label, tabs, tab, onTab}: {label: string; tabs: Mac
 					)
 				})}
 			</div>
-			<div role="tabpanel" aria-labelledby={`mtab-${current.id}`} tabIndex={-1} className="machine-tab-panel">
-				<div className="machine-tab-body">{current.body}</div>
-			</div>
+			{panel}
 		</div>
 	)
 }
