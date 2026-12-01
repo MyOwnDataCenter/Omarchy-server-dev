@@ -685,7 +685,7 @@ async function readFirst(dir, names) {
 
 // Public listing fields. Pick these by name so a later loadStore change cannot leak folder, store, or compose.
 const LIST_FIELDS = [
-	'id', 'name', 'tagline', 'icon', 'category', 'version', 'installSize', 'developer', 'unsupported', 'caution',
+	'id', 'name', 'tagline', 'icon', 'category', 'version', 'installSize', 'developer', 'unsupported', 'caution', 'addedAt',
 	'needs', 'dependencies', 'implements', 'port', 'path', 'web', 'shared', 'folders', 'openPorts',
 	'requiresHttps', 'system', 'defaultUsername', 'defaultPassword', 'deterministicPassword', 'repo', 'oidc',
 ]
@@ -807,6 +807,75 @@ function dropLowPorts(text, expand) {
 	}
 	return emitCompose(doc)
 }
+// One app, one listing. Two stores often carry the same app (by id, by name, or by the image it
+// runs), and the App Store shows it once: the copy you installed, otherwise the first store's.
+// Images many different apps share (a web server, a database) say nothing about which app it is.
+const SHARED_IMAGES = new Set(['nginx', 'nginxinc/nginx-unprivileged', 'httpd', 'caddy', 'traefik', 'alpine', 'busybox', 'ubuntu', 'debian', 'node', 'python', 'php', 'postgres', 'redis', 'mariadb', 'mysql', 'mongo', 'linuxserver/nginx', 'linuxserver/code-server', 'jlesage/firefox'])
+const GENERIC_IMAGE_NAMES = new Set(['server', 'frontend', 'backend', 'webapp', 'webui', 'client', 'master', 'latest', 'stable', 'service', 'worker', 'nginx', 'proxy'])
+export function imageName(ref) {
+	let r = String(ref ?? '').trim().toLowerCase().replace(/@sha256:[a-f0-9]+$/, '')
+	const slash = r.indexOf('/')
+	if (slash > 0 && /[.:]|^localhost$/.test(r.slice(0, slash))) r = r.slice(slash + 1)
+	r = r.replace(/:[^/:]+$/, '').replace(/^library\//, '')
+	return r && !/\$/.test(r) ? r : ''
+}
+export function addedAtOf(v) {
+	const t = typeof v === 'number' ? v : typeof v === 'string' ? Date.parse(v) : NaN
+	return Number.isFinite(t) && t > Date.UTC(2000, 0, 1) && t < Date.now() + 86_400_000 ? t : null
+}
+export function mainImage(text, webService) {
+	try {
+		const services = YAML.parse(String(text ?? ''))?.services ?? {}
+		// Its web service's image, unless that's a shared one (an nginx in front): then the first of its own.
+		const own = (x) => x && typeof x === 'object' && imageName(x.image) && !SHARED_IMAGES.has(imageName(x.image))
+		const svc = [webService && services[webService], ...Object.values(services)].find(own)
+		return imageName(svc?.image) || undefined
+	} catch {
+		return undefined
+	}
+}
+export function sameAppKeys(app) {
+	const keys = [`id:${String(app.id ?? '').toLowerCase()}`]
+	const name = String(app.name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '')
+	if (name.length >= 3) keys.push(`name:${name}`)
+	const image = imageName(app.image)
+	if (image && !SHARED_IMAGES.has(image)) {
+		keys.push(`image:${image}`)
+		// Its image's own name is also a name for it (eclipse-mosquitto is "Eclipse Mosquitto").
+		const base = image.split('/').pop().replace(/[^a-z0-9]+/g, '')
+		if (base.length >= 5 && !GENERIC_IMAGE_NAMES.has(base)) keys.push(`name:${base}`)
+	}
+	return [...new Set(keys)]
+}
+// The same image (or a name taken from it) isn't enough alone: a security tool can show its numbers
+// in Metabase. Their names have to start alike too (Actual and Actual Budget, AdGuard and AdGuard Home).
+const squash = (v) => String(v ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '')
+function related(key, a, b) {
+	const x = squash(a.name)
+	const y = squash(b.name)
+	if (key.startsWith('id:') || (key === `name:${x}` && key === `name:${y}`)) return true
+	return x.length >= 4 && y.length >= 4 && (x.slice(0, 4) === y.slice(0, 4) || x.includes(y) || y.includes(x))
+}
+// Stores in order (first wins); an installed app keeps its own store's listing.
+export function withoutDuplicates(stores, installed = []) {
+	// key → the store that listed it first. A store's own listings never hide each other (a store
+	// may carry two editions on purpose, such as Brave and Brave Secure).
+	const seen = new Map()
+	const keep = new Set()
+	for (const st of stores) {
+		for (const a of st.apps) {
+			if (!installed.some((x) => x.id === a.id && (!x.store || x.store.toLowerCase() === String(st.url).toLowerCase()))) continue
+			keep.add(a)
+			for (const k of sameAppKeys(a)) if (!seen.has(k)) seen.set(k, {url: st.url, app: a})
+		}
+	}
+	return stores.map((st) => {
+		const apps = st.apps.filter((a) => keep.has(a) || !sameAppKeys(a).some((k) => seen.has(k) && seen.get(k).url !== st.url && related(k, a, seen.get(k).app)))
+		for (const a of apps) for (const k of sameAppKeys(a)) if (!seen.has(k)) seen.set(k, {url: st.url, app: a})
+		return {...st, apps}
+	})
+}
+
 // Ports an app publishes besides its web page (an MCP port, a sync port). Other devices find some of
 // them by number (DNS, discovery, VPN, game servers, most UDP), so those stay where they are; a TCP
 // port only the app's own clients use can move to a free one when another program already has it.
@@ -1558,6 +1627,9 @@ export function createApps({dataDir, home = os.homedir(), webPort = 7780, run = 
 				...(unsupported ? {unsupported} : {}),
 				...(caution ? {caution} : {}),
 				folder: join(dir, entry.name),
+				image: mainImage(compose, a.web?.service),
+				// When the store added it (a date or milliseconds): the App Store's "Newly added" row.
+				...(addedAtOf(a.addedAt) ? {addedAt: addedAtOf(a.addedAt)} : {}),
 			})
 		}
 		if (!meta?.id) {
@@ -3375,6 +3447,16 @@ export function createApps({dataDir, home = os.homedir(), webPort = 7780, run = 
 			throw new RpcError('BAD_REQUEST', e.message)
 		}
 		const stores = await registry()
+		// The same app already in the App Store (or installed): use that one, not a second copy.
+		const keys = sameAppKeys({id: plan.id, name: plan.name, image: mainImage(YAML.stringify(plan.compose), plan.listing.web?.service)})
+		for (const st of withoutDuplicates(stores, state.apps)) {
+			if (st.url === COMPOSE_STORE) continue
+			const same = st.apps.find((a) => sameAppKeys(a).some((k) => keys.includes(k)))
+			if (same) {
+				const here = state.apps.find((a) => a.id === same.id)
+				throw new RpcError('CONFLICT', here ? `${same.name} is already installed. Open it from Apps.` : `${same.name} is already in the App Store (${st.meta?.name ?? 'another store'}). Install it from there, so there’s only one copy.`)
+			}
+		}
 		const taken = (id) => state.apps.some((a) => a.id === id) || stores.some((st) => st.url !== COMPOSE_STORE && st.apps.some((a) => a.id === id))
 		let id = plan.id
 		for (let n = 2; taken(id); n++) id = `${plan.id.slice(0, 58)}-${n}`
@@ -3397,6 +3479,8 @@ export function createApps({dataDir, home = os.homedir(), webPort = 7780, run = 
 		await mkdir(dir, {recursive: true, mode: 0o700})
 		await writeFile(join(dir, 'omarchy-app-store.yml'), 'id: compose\nname: Imported Docker Compose\n')
 		await mkdir(join(dir, id), {recursive: true})
+		const before = await readFile(join(dir, id, 'omarchy-app.yml'), 'utf8').then((t) => addedAtOf(YAML.parse(t)?.addedAt), () => null)
+		plan.listing.addedAt = new Date(before ?? Date.now()).toISOString()
 		await writeFile(join(dir, id, 'docker-compose.yml'), YAML.stringify(plan.compose))
 		await writeFile(join(dir, id, 'omarchy-app.yml'), YAML.stringify(plan.listing))
 		dropRegistry()
@@ -3720,7 +3804,7 @@ export function createApps({dataDir, home = os.homedir(), webPort = 7780, run = 
 					return {ticket: t, port, path: app.path ?? ''}
 				},
 			},
-			'appStore.registry': {kind: 'query', run: async () => (await registry()).map(({url, meta, apps}) => ({url, meta, apps: apps.map(toList)}))},
+			'appStore.registry': {kind: 'query', run: async () => withoutDuplicates(await registry(), state.apps).map(({url, meta, apps}) => ({url, meta, apps: apps.map(toList)}))},
 			'appStore.app': {
 				kind: 'query',
 				run: async (input) => {

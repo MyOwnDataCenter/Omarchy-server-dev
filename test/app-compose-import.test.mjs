@@ -67,6 +67,7 @@ test('importing puts the app in the App Store under â€œImported Docker Composeâ€
 	const app = store.apps.find((a) => a.id === 'site')
 	assert.equal(app.name, 'Site')
 	assert.equal(app.port, out.port)
+	assert.ok(app.addedAt > Date.now() - 60_000, 'it shows under Newly added')
 
 	const dir = apps.composeStoreDir
 	const written = YAML.parse(await readFile(join(dir, 'site', 'docker-compose.yml'), 'utf8'))

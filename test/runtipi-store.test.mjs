@@ -11,7 +11,7 @@ import {createApps} from '../omarchyd/apps.mjs'
 import {convertRuntipiApp, rawBase} from '../omarchyd/runtipi-store.mjs'
 
 const JELLYFIN = {
-	config: {name: 'Jellyfin', available: true, port: 8091, id: 'jellyfin', version: '10.10', categories: ['media'], short_desc: 'A media server', author: 'jellyfin.org', website: 'https://jellyfin.org/', form_fields: [], supported_architectures: ['arm64', 'amd64']},
+	config: {name: 'Jellyfin', available: true, port: 8091, id: 'jellyfin', version: '10.10', categories: ['media'], short_desc: 'A media server', author: 'jellyfin.org', website: 'https://jellyfin.org/', form_fields: [], supported_architectures: ['arm64', 'amd64'], created_at: 1691943801422},
 	compose: `version: '3.7'
 services:
   jellyfin:
@@ -72,6 +72,7 @@ test('a Runtipi app becomes a listing: its web port, no Traefik or Runtipi netwo
 	assert.equal(out.listing.category, 'media')
 	assert.equal(out.listing.icon, 'https://raw.githubusercontent.com/runtipi/runtipi-appstore/HEAD/apps/jellyfin/metadata/logo.jpg')
 	assert.equal(out.listing.unsupported, undefined)
+	assert.equal(out.listing.addedAt, '2023-08-13T16:23:21.422Z')
 	const c = YAML.parse(out.compose)
 	const svc = c.services.jellyfin
 	assert.equal(c.networks, undefined)

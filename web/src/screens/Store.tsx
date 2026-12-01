@@ -41,6 +41,7 @@ const CATEGORY_LABEL: Record<string, string> = {
 const label = (c: string) => CATEGORY_LABEL[c] ?? c.charAt(0).toUpperCase() + c.slice(1)
 const catIcon = (c: string) => (hasIcon(c) ? c : 'category')
 // Shown first in "Featured" when present in the catalog; otherwise any app with screenshots.
+const NEW_FOR_MS = 14 * 86_400_000
 const FEATURED = ['immich', 'nextcloud', 'home-assistant', 'jellyfin', 'plex', 'bitcoin', 'ollama', 'vaultwarden', 'pi-hole', 'tailscale']
 
 function useStoreApp(app: StoreApp | null, opts?: {detail?: boolean}) {
@@ -122,6 +123,11 @@ export function Store({onOpenInstalled, onBack, onTerminal, bound = null}: {onOp
 		const withShots = all.filter((a) => a.shots || (a.gallery?.length ?? 0) > 0)
 		const picked = FEATURED.map((id) => withShots.find((a) => a.id === id)).filter(Boolean) as StoreApp[]
 		return (picked.length >= 3 ? picked : [...picked, ...withShots.filter((a) => !picked.includes(a))]).slice(0, 6)
+	}, [all])
+	// Apps a store added in the last two weeks, newest first.
+	const newlyAdded = useMemo(() => {
+		const since = Date.now() - NEW_FOR_MS
+		return all.filter((a) => (a.addedAt ?? 0) >= since).sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0)).slice(0, 9)
 	}, [all])
 	const installed = useMemo(() => new Map((apps.data ?? []).map((a) => [a.id, a])), [apps.data])
 	const installPlaces = useMemo(() => [{appIds: [...installed.keys()]}], [installed])
@@ -243,6 +249,19 @@ export function Store({onOpenInstalled, onBack, onTerminal, bound = null}: {onOp
 						<FeaturedCard key={app.id} app={app} onPick={() => pick(app)} />
 					))}
 				</div>
+			)}
+
+			{browsing && newlyAdded.length > 0 && (
+				<section>
+					<div className="section-head">
+						<h2>Newly added</h2>
+					</div>
+					<div className="shelf screen-list glass">
+						{newlyAdded.map((app) => (
+							<StoreItem key={app.id} app={app} installed={installed.get(app.id)} count={installsOf(app.id, installPlaces)} onPick={pick} onOpenInstalled={onOpenInstalled} />
+						))}
+					</div>
+				</section>
 			)}
 
 			{active === PLUGINS

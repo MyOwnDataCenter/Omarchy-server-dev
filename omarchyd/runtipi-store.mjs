@@ -187,6 +187,7 @@ export function convertRuntipiApp(config, composeText, {iconBase = null, arch = 
 		website: typeof config.website === 'string' && /^https?:\/\//.test(config.website) ? config.website : typeof config.source === 'string' && /^https?:\/\//.test(config.source) ? config.source : '',
 		description: String(config.description ?? config.short_desc ?? '').slice(0, 4000),
 		...(iconBase ? {icon: `${iconBase}/apps/${id}/metadata/logo.jpg`} : {}),
+		...(Number.isFinite(Number(config.created_at)) && Number(config.created_at) > 0 ? {addedAt: new Date(Number(config.created_at)).toISOString()} : {}),
 		...(password ? {deterministicPassword: true, ...(username ? {defaultUsername: 'admin'} : {})} : {}),
 		...(unsupported ? {unsupported} : {}),
 	}
