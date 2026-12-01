@@ -97,9 +97,37 @@ test('#201: port forwarding tracks ports across all machines and resets form onl
 	assert.match(saveBlock, /onSuccess \? \{onSuccess\}/, 'the clearer is only the mutation onSuccess')
 	const openAt = src.indexOf('onOpen: () => {')
 	const openBlock = src.slice(openAt, src.indexOf('},', openAt))
-	assert.ok(openAt !== -1 && openBlock.includes('save('), 'open handler found')
-	assert.ok(openBlock.indexOf('save(') < openBlock.indexOf("setHostPort('')"), 'the form resets only inside the success callback')
-	assert.match(openBlock, /setGuestPort\(''\)/)
+	assert.ok(openAt !== -1, 'open handler found')
+	const saveAt = openBlock.indexOf('save(')
+	assert.ok(saveAt !== -1, 'open handler calls save')
+	const args = []
+	let depth = 0
+	let argStart = 0
+	const call = openBlock.slice(saveAt)
+	for (let i = call.indexOf('('); i < call.length; i++) {
+		const c = call[i]
+		if (c === '(' || c === '[' || c === '{') {
+			if (depth === 0) argStart = i + 1
+			depth++
+		} else if (c === ')' || c === ']' || c === '}') {
+			depth--
+			if (depth === 0) {
+				args.push(call.slice(argStart, i).trim())
+				break
+			}
+		} else if (c === ',' && depth === 1) {
+			args.push(call.slice(argStart, i).trim())
+			argStart = i + 1
+		}
+	}
+	assert.equal(args.length, 3, 'save takes the new forwards, the message, and onSuccess')
+	const success = args[2]
+	assert.match(success, /^\(\)\s*=>\s*\{/)
+	assert.match(success, /setHostPort\(''\)/)
+	assert.match(success, /setGuestPort\(''\)/)
+	const beforeCallback = openBlock.slice(0, openBlock.indexOf(success))
+	assert.equal(beforeCallback.includes("setHostPort('')"), false, 'the server port is not cleared before onSuccess')
+	assert.equal(beforeCallback.includes("setGuestPort('')"), false, 'the inside port is not cleared before onSuccess')
 })
 
 test('#208: flipping an Options switch leaves open Name and Start order editors intact', async () => {

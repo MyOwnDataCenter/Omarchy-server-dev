@@ -28,5 +28,5 @@ test('backup and snapshot buttons say which one they act on', () => {
 	assert.match(backups, /aria-label=\{`Restore the backup from \$\{row\.date\}`\}/)
 	assert.match(backups, /aria-label=\{`Delete the backup from \$\{row\.date\}`\}/)
 	assert.match(snaps, /aria-label=\{`Delete \$\{label\}`\}/)
-	assert.match(snaps, />\s*Restore\s*</)
+	assert.match(snaps, /actions\(row\.name, \(\) => onRestore\(row\.name\), \(\) => onDelete\(row\.name\)\)/)
 })
