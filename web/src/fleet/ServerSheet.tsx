@@ -1,4 +1,4 @@
-import {lazy, Suspense, useState} from 'react'
+import {useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 
 import {query, type Machine, type UserApp} from '../api'
@@ -23,10 +23,10 @@ import {ContainersPanel} from '../containers/Containers'
 import {ClipBook} from '../clips/ClipBook'
 import {serverHere} from '../clips/view'
 import {serverPower} from '../power'
+import {BackupsSection} from '../machines/page/BackupsSection'
+import {FilesSection} from '../machines/page/FilesSection'
 import {MachinePage} from '../machines/page/MachinePage'
 import {featuresFor, type FeatureId, type MachineCaps, type PowerActionId} from '../machines/page/features'
-
-const MachineFiles = lazy(() => import('../screens/Files').then((m) => ({default: m.Files})))
 
 export function ServerSheet({
 	name,
@@ -103,11 +103,7 @@ export function ServerSheet({
 		{
 			id: 'files',
 			label: 'Files',
-			body: (
-				<Suspense fallback={<div className="skeleton" style={{height: 180, borderRadius: 16}} />}>
-					<MachineFiles scope={{kind: 'server' as const}} windowId="machine:server" />
-				</Suspense>
-			),
+			body: <FilesSection name={name} stopped={false} scope={{kind: 'server'}} windowId="machine:server" />,
 		},
 		{
 			id: 'clips',
@@ -216,7 +212,7 @@ export function ServerSheet({
 			) : current === 'storage' ? (
 				<StoragePage target="host" />
 			) : current === 'backups' ? (
-				<BackupsPage />
+				<BackupsSection rows={[]} footer="" machineCopies={false} onBackup={() => undefined} onRestore={() => undefined} onDelete={() => undefined} extra={<BackupsPage />} />
 			) : current === 'apps' ? (
 				<>
 					<button type="button" className="btn small" title={`Installs on ${name}`} onClick={() => (haptic(6), onClose(), openStore({id: SERVER_FLEET_ID, kind: 'server', name}))}>

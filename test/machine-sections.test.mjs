@@ -1,7 +1,59 @@
-// Shared section copy. Options is read as source, the same way the machine page test reads MachinePage.
+// Shared section copy. Options and the section components are read as source, the same way the machine page test reads MachinePage.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
+
+import {autostartHint, filesEmpty, showsDelete, showsSnapshots, showsTags, snapshotFootnote} from '../web/src/machines/page/sections.ts'
+
+const src = (name) => readFileSync(new URL(`../web/src/machines/page/${name}`, import.meta.url), 'utf8')
+
+test('section rules name the empty files line, the snapshot footnote, and who shows snapshots', () => {
+	assert.equal(filesEmpty('web'), 'Start web to see its files.')
+	assert.equal(snapshotFootnote('vm'), 'Snapshots are kept inside the machine’s disks (qcow2). UEFI settings aren’t part of a snapshot.')
+	assert.equal(snapshotFootnote('container'), null)
+	assert.equal(snapshotFootnote('server'), null)
+	assert.equal(snapshotFootnote('computer'), null)
+	assert.equal(autostartHint('vm'), 'Lower numbers start first.')
+	assert.equal(autostartHint('container'), 'Higher numbers start first and shut down last.')
+	assert.equal(autostartHint('server'), null)
+	assert.equal(autostartHint('computer'), null)
+	assert.equal(showsSnapshots('vm'), true)
+	assert.equal(showsSnapshots('container'), true)
+	assert.equal(showsSnapshots('server'), false)
+	assert.equal(showsSnapshots('computer'), false)
+	assert.equal(showsDelete('vm'), true)
+	assert.equal(showsDelete('container'), true)
+	assert.equal(showsDelete('server'), false)
+	assert.equal(showsDelete('computer'), false)
+	assert.equal(showsTags('container'), true)
+	assert.equal(showsTags('vm'), false)
+	assert.equal(showsTags('server'), false)
+	assert.equal(showsTags('computer'), false)
+})
+
+test('files, snapshots, and backups sections stay free of engine clients', () => {
+	const files = src('FilesSection.tsx')
+	const snaps = src('SnapshotsSection.tsx')
+	const backups = src('BackupsSection.tsx')
+	assert.match(files, /filesEmpty/)
+	assert.match(snaps, /Restore/)
+	assert.equal(snaps.includes('Rollback'), false)
+	assert.match(backups, /Back up now/)
+	assert.match(backups, /Folder backups/)
+	for (const file of [files, snaps, backups]) {
+		assert.equal(file.includes('containers/'), false)
+		assert.equal(file.includes('machines/api'), false)
+	}
+})
+
+test('a virtual machine and a container render the shared sections', () => {
+	const vm = readFileSync(new URL('../web/src/machines/page/VmMachinePage.tsx', import.meta.url), 'utf8')
+	const container = readFileSync(new URL('../web/src/containers/ContainerDetail.tsx', import.meta.url), 'utf8')
+	for (const name of ['FilesSection', 'SnapshotsSection', 'BackupsSection']) {
+		assert.match(vm, new RegExp(name))
+		assert.match(container, new RegExp(name))
+	}
+})
 
 test('options uses one order and the shared labels', () => {
 	const src = readFileSync(new URL('../web/src/machines/page/OptionsSection.tsx', import.meta.url), 'utf8')

@@ -36,6 +36,8 @@ import {storageRowSub} from './storageHint'
 import {wakeOffer} from './wake'
 import {StoragePage, StoragePanel} from '../screens/Storage'
 import {useDesktop} from '../desktop/Desktop'
+import {BackupsSection} from '../machines/page/BackupsSection'
+import {FilesSection} from '../machines/page/FilesSection'
 import {MachinePage} from '../machines/page/MachinePage'
 import {featuresFor, type FeatureId, type MachineCaps, type PowerActionId} from '../machines/page/features'
 import {ComputerBackups} from '../backups'
@@ -43,7 +45,6 @@ import {Row, Sheet, SheetHeader, StatChip, StatusPill, Switch, bytes, duration, 
 
 const Console = lazy(() => import('../Console').then((m) => ({default: m.Console})))
 const TerminalScreen = lazy(() => import('../Terminal').then((m) => ({default: m.TerminalScreen})))
-const MachineFiles = lazy(() => import('../screens/Files').then((m) => ({default: m.Files})))
 const HostContainers = lazy(() => import('../containers/Containers').then((m) => ({default: m.HostContainers})))
 
 type Abilities = {terminal: boolean; desktop: boolean; manage: boolean; storage: boolean; backup: boolean; services: boolean; files: boolean; vms: boolean; containers: boolean}
@@ -548,13 +549,7 @@ export function ComputerMachinePage({
 					{
 						id: 'files',
 						label: 'Files',
-						body: !a.online ? (
-							<p className="reason">{a.name} is offline.</p>
-						) : (
-							<Suspense fallback={<div className="skeleton" style={{height: 180, borderRadius: 16}} />}>
-								<MachineFiles scope={{kind: 'computer', id: a.id, name: a.name}} windowId={`machine:${a.id}`} />
-							</Suspense>
-						),
+						body: <FilesSection name={a.name} stopped={!a.online} scope={{kind: 'computer', id: a.id, name: a.name}} windowId={`machine:${a.id}`} />,
 					},
 				]
 			: []),
@@ -645,12 +640,22 @@ export function ComputerMachinePage({
 			id: 'backups',
 			label: 'Backups',
 			body: (
-				<Row
-					icon="history"
-					color="var(--green)"
-					label="Backups"
-					sub={a.allowed.backup ? (a.on.backup ? 'Folders on this computer, on a schedule' : 'Switched off here. Turn Backups on under Allowed here.') : 'Pair this computer again with Backups switched on.'}
-					onClick={() => (haptic(8), setBackups(true))}
+				<BackupsSection
+					rows={[]}
+					footer=""
+					machineCopies={false}
+					onBackup={() => undefined}
+					onRestore={() => undefined}
+					onDelete={() => undefined}
+					folderBackups={
+						<Row
+							icon="history"
+							color="var(--green)"
+							label="Backups"
+							sub={a.allowed.backup ? (a.on.backup ? 'Folders on this computer, on a schedule' : 'Switched off here. Turn Backups on under Allowed here.') : 'Pair this computer again with Backups switched on.'}
+							onClick={() => (haptic(8), setBackups(true))}
+						/>
+					}
 				/>
 			),
 		},

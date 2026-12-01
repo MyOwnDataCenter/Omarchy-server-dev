@@ -1,4 +1,4 @@
-import {lazy, Suspense, useEffect, useState} from 'react'
+import {lazy, Suspense, useEffect, useState, type ReactNode} from 'react'
 
 import {mutate, query, type Machine} from '../../api'
 import {GuestClips} from '../../clips/GuestClips'
@@ -8,15 +8,21 @@ import {MoveGuestSheet} from '../../fleet/MoveGuestSheet'
 import {PinButton} from '../../fleet/PinButton'
 import {openStore} from '../../fleet/openStore'
 import {Icon} from '../../icons'
-import {useMachineAction, useMachineDetails} from '../api'
+import {useBackups, useMachineAction, useMachineDetails, when, type MachineDetails} from '../api'
+import {backupListView} from '../backupList'
+import {stopped} from '../panelKit'
 import {PortForwarding} from '../PortForwarding'
-import {BackupsPanel, CloudInitPanel, HardwarePanel, HistoryPanel, MonitorPanel, OptionsPanel, SnapshotsPanel, SummaryPanel, usePowerActions} from '../panels'
+import {CloudInitPanel, HardwarePanel, HistoryPanel, MonitorPanel, OptionsPanel, SummaryPanel, usePowerActions} from '../panels'
+import {BackupsSection} from './BackupsSection'
+import {FilesSection} from './FilesSection'
+import {snapshotFootnote} from './sections'
+import {SnapshotsSection} from './SnapshotsSection'
 import {DevicesPanel} from '../../usb'
 import {NixosConfigPanel} from '../../nixos/NixosConfigPanel'
 import {StoragePanel} from '../../screens/Storage'
 import {guestAgent} from '../../swarm/guestLink'
 import {agentMay, useSwarm} from '../../swarm/Swarm'
-import {machineStatus} from '../../ui'
+import {bytes, machineStatus, useConfirm} from '../../ui'
 import {useDesktopShell} from './DesktopShell'
 import type {FeatureId, MachineCaps, MachinePowerState, PowerActionId} from './features'
 import {MachinePage} from './MachinePage'
@@ -47,7 +53,7 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack, bare}: {m
 	const [guestTerm, setGuestTerm] = useState<{id: string; name: string; input?: string} | null>(null)
 	const busy = status.kind === 'busy' || power.pending
 	const caps: MachineCaps = {
-		files: !!(live && agent && agentMay(agent, 'files')),
+		files: !!(agent && agentMay(agent, 'files')),
 		apps: true,
 		storage: true,
 		network: true,
@@ -91,10 +97,10 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack, bare}: {m
 		if (id === 'network') return <PortForwarding machine={m} />
 		if (id === 'devices') return <DevicesPanel guest={{kind: 'machine', id: m.id, name: m.name, hostId: m.hostId}} />
 		if (id === 'clips') return <GuestClips machine={m} />
-		if (id === 'snapshots') return <SnapshotsPanel d={d} />
+		if (id === 'snapshots') return <VmSnapshots d={d} />
 		if (id === 'history') return <HistoryPanel d={d} />
 		if (id === 'monitor') return <MonitorPanel d={d} />
-		if (id === 'backups') return <BackupsPanel d={d} />
+		if (id === 'backups') return <VmBackups d={d} />
 		if (id === 'config')
 			return (
 				<NixosConfigPanel
@@ -156,18 +162,17 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack, bare}: {m
 								{panel('summary')}
 							</>
 						)}
-						{section === 'files' && sections.files}
+						{section === 'files' && (
+							<FilesSection
+								name={m.name}
+								stopped={!live}
+								scope={agent ? {kind: 'computer', id: agent.id, name: m.name} : undefined}
+								windowId={`guest:${m.id}`}
+							/>
+						)}
 						{section === 'apps' && sections.apps}
 						{section === 'storage' && sections.storage}
-						{section === 'backups' &&
-							(d ? (
-								<>
-									<BackupsPanel d={d} />
-									{sections.folderBackups}
-								</>
-							) : (
-								sections.backups
-							))}
+						{section === 'backups' && (d ? <VmBackups d={d} folderBackups={sections.folderBackups} /> : sections.backups)}
 						{section === 'manage' && sections.manage}
 						{section !== 'summary' && section !== 'files' && section !== 'apps' && section !== 'storage' && section !== 'backups' && section !== 'manage' && panel(section)}
 						{section === 'options' && (
@@ -192,5 +197,81 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack, bare}: {m
 				)}
 			/>
 		</MachinePage>
+	)
+}
+
+function VmSnapshots({d}: {d: MachineDetails}) {
+	const action = useMachineAction()
+	const confirm = useConfirm()
+	const canChange = stopped(d) && d.state !== 'error'
+	const restore = async (name: string) => {
+		if (await confirm({title: `Go back to “${name}”?`, body: `${d.name}’s disks return to how they were then. Everything written since is lost. This can’t be undone.`, confirm: 'Roll back', danger: true, icon: 'history'}))
+			action.mutate({path: 'machines.revertSnapshot', input: {id: d.id, name}, done: `Back to ${name}`})
+	}
+	const remove = async (name: string) => {
+		if (await confirm({title: `Delete snapshot “${name}”?`, body: 'The machine stays as it is now; you just can’t go back to this point any more.', confirm: 'Delete', danger: true, icon: 'trash'}))
+			action.mutate({path: 'machines.deleteSnapshot', input: {id: d.id, name}, done: 'Snapshot deleted'})
+	}
+	return (
+		<SnapshotsSection
+			rows={[...d.snapshots].reverse().map((s) => ({name: s.name, date: when(s.createdAt), description: s.description}))}
+			canChange={canChange}
+			footnote={snapshotFootnote('vm')}
+			blocked={`Shut down ${d.name} to take, restore or delete snapshots.`}
+			empty="No snapshots yet. Take one before an upgrade or a risky change."
+			withDescription
+			currentMarker
+			pending={action.isPending}
+			nameValid={(name) => /^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/.test(name)}
+			nameHint="Letters, numbers, - _ ."
+			onTake={({name, description}) =>
+				new Promise<void>((resolve, reject) => {
+					action.mutate({path: 'machines.snapshot', input: {id: d.id, name, description}, done: `Snapshot ${name} taken`}, {onSuccess: () => resolve(), onError: () => reject(new Error('snapshot failed'))})
+				})
+			}
+			onRestore={(name) => void restore(name)}
+			onDelete={(name) => void remove(name)}
+		/>
+	)
+}
+
+function VmBackups({d, folderBackups}: {d: MachineDetails; folderBackups?: ReactNode}) {
+	const action = useMachineAction()
+	const confirm = useConfirm()
+	const backups = useBackups(d.id)
+	const backupRows = backupListView(backups)
+	const running = d.tasks.find((t) => t.type === 'backup' && t.status === 'running')
+	const restore = async (id: string, name: string) => {
+		if (await confirm({title: 'Restore as a new machine?', body: `A new machine is made from this backup of ${name}. ${d.name} itself isn’t changed.`, confirm: 'Restore', icon: 'restore'}))
+			action.mutate({path: 'machines.restoreBackup', input: {backupId: id}, done: 'Restoring as a new machine'})
+	}
+	const remove = async (id: string) => {
+		if (await confirm({title: 'Delete this backup?', body: 'Its files are deleted from Home → Backups → Machines. This can’t be undone.', confirm: 'Delete backup', danger: true, icon: 'trash'}))
+			action.mutate({path: 'machines.deleteBackup', input: {backupId: id}, done: 'Backup deleted'})
+	}
+	return (
+		<BackupsSection
+			rows={(backups.data ?? []).map((b) => ({id: b.id, date: when(b.createdAt), size: bytes(b.sizeBytes), notes: b.notes, live: b.live}))}
+			footer="Backups are saved in Home → Backups → Machines, so you can see them in Files and copy them to another drive or a pool."
+			askNotes
+			notesHint={d.state === 'running' ? 'A running machine is backed up live: QEMU copies a consistent point in time while it keeps running.' : 'The disks are copied and compressed.'}
+			disabled={!!running || action.isPending || d.state === 'error'}
+			pending={action.isPending}
+			running={running ? `Backing up… started ${when(running.startedAt)}` : undefined}
+			loading={backupRows.loading}
+			error={backupRows.error}
+			empty={`No backups of ${d.name} yet.`}
+			folderBackups={folderBackups}
+			onBackup={(notes) =>
+				new Promise<void>((resolve, reject) => {
+					action.mutate({path: 'machines.backup', input: {id: d.id, notes}, done: 'Backup started'}, {onSuccess: () => resolve(), onError: () => reject(new Error('backup failed'))})
+				})
+			}
+			onRestore={(id) => {
+				const row = (backups.data ?? []).find((b) => b.id === id)
+				if (row) void restore(row.id, row.name)
+			}}
+			onDelete={(id) => void remove(id)}
+		/>
 	)
 }

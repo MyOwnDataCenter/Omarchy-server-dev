@@ -1,4 +1,4 @@
-import {lazy, Suspense, useEffect, useState} from 'react'
+import {lazy, Suspense, useEffect, useState, type ReactNode} from 'react'
 import {useQuery} from '@tanstack/react-query'
 
 import {mutate, query} from '../api'
@@ -10,7 +10,10 @@ import {MoveGuestSheet} from '../fleet/MoveGuestSheet'
 import {PinButton, usePins} from '../fleet/PinButton'
 import {Icon} from '../icons'
 import {isOwner} from '../isOwner'
+import {BackupsSection} from '../machines/page/BackupsSection'
+import {FilesSection} from '../machines/page/FilesSection'
 import {MachinePage} from '../machines/page/MachinePage'
+import {SnapshotsSection} from '../machines/page/SnapshotsSection'
 import type {FeatureId, MachineCaps, MachinePowerState, PowerActionId} from '../machines/page/features'
 import {NixosConfigPanel} from '../nixos/NixosConfigPanel'
 import {containerAgent, linuxConnectorOs} from '../swarm/guestLink'
@@ -20,8 +23,7 @@ import {nameProblemOf, SwitchRow, TextField} from './CreateContainerSheet'
 import {bytes, containerPill, osColor, osLabel, useContainerAction, type Backup, type Container, type Stats} from './containerModel'
 import {showEmbeddedContainerTerminal} from './startupTerminal'
 
-const MachineFiles = lazy(() => import('../screens/Files').then((m) => ({default: m.Files})))
-
+const ComputerBackups = lazy(() => import('../backups').then((m) => ({default: m.ComputerBackups})))
 const TerminalScreen = lazy(() => import('../Terminal').then((m) => ({default: m.TerminalScreen})))
 
 /** The container's console while it starts or the connector installs. The page's own error replaces it. */
@@ -155,7 +157,7 @@ function Boot({c, busy, run}: {c: Container; busy: boolean; run: (path: string, 
 	)
 }
 
-function Backups({c, busy, all}: {c: Container; busy: boolean; all: Container[]}) {
+function Backups({c, busy, all, folderBackups}: {c: Container; busy: boolean; all: Container[]; folderBackups?: ReactNode}) {
 	const hostId = c.hostId && c.hostId !== SERVER_FLEET_ID ? c.hostId : undefined
 	const list = useQuery({queryKey: ['containers.backups', c.hostId, c.name], queryFn: () => query<Backup[]>('containers.backups', {name: c.name, ...(hostId ? {hostId} : {})}), refetchInterval: c.job === 'backing up' ? 3000 : false})
 	const action = useContainerAction()
@@ -164,39 +166,30 @@ function Backups({c, busy, all}: {c: Container; busy: boolean; all: Container[]}
 	const [as, setAs] = useState('')
 	const taken = all.map((x) => x.name)
 	return (
-		<Group title="Backups" footer={hostId ? 'A backup is a single file with the whole container (without its snapshots), kept on the computer that hosts this container.' : 'A backup is a single file with the whole container (without its snapshots), kept in My Own Data Center’s data folder on this server.'}>
-			{(list.data ?? []).map((b) => (
-				<div key={b.file}>
-					<Row
-						icon="restore"
-						label={new Date(b.createdAt).toLocaleString()}
-						sub={bytes(b.size)}
-						trailing={
-							<span style={{display: 'inline-flex', gap: 6}}>
-								<button type="button" className="btn small" disabled={busy} onClick={() => (setRestoreAs(b.file), setAs(`${c.name}-restored`))}>
-									Restore
-								</button>
-								<button type="button" className="btn small" aria-label="Delete backup" disabled={busy} onClick={async () => (await confirm({title: 'Delete this backup?', body: 'This can’t be undone.', confirm: 'Delete', danger: true, icon: 'alert'})) && action.mutate({path: 'containers.deleteBackup', input: {file: b.file, ...(hostId ? {hostId} : {})}, done: 'Backup deleted'})}>
-									<Icon name="trash" size={14} />
-								</button>
-							</span>
-						}
-					/>
-					{restoreAs === b.file && (
-						<div style={{display: 'flex', flexWrap: 'wrap', gap: 8, padding: '4px 12px 12px', alignItems: 'end'}}>
-							<div style={{flex: '1 1 120px', minWidth: 0}}>
-								<TextField id="bk-as" label="Restore as a new container named" value={as} onChange={(v) => setAs(v.toLowerCase())} hint={nameProblemOf(as, taken)} />
-							</div>
-							<button type="button" className="btn small" disabled={!!nameProblemOf(as, taken) || action.isPending} onClick={() => action.mutate({path: 'containers.restoreBackup', input: {file: b.file, as, ...(hostId ? {hostId} : {})}, done: `Restoring as ${as}`}, {onSuccess: () => setRestoreAs(null)})}>
-								Restore
-							</button>
+		<BackupsSection
+			rows={(list.data ?? []).map((b) => ({id: b.file, date: new Date(b.createdAt).toLocaleString(), size: bytes(b.size)}))}
+			footer={hostId ? 'A backup is a single file with the whole container (without its snapshots), kept on the computer that hosts this container.' : 'A backup is a single file with the whole container (without its snapshots), kept in My Own Data Center’s data folder on this server.'}
+			loading={list.isLoading}
+			disabled={busy}
+			pending={action.isPending}
+			running={c.job === 'backing up' ? 'Backing up…' : undefined}
+			folderBackups={folderBackups}
+			onBackup={() => action.mutate({path: 'containers.backup', input: {name: c.name, ...(hostId ? {hostId} : {})}, done: `Backing up ${c.name}`})}
+			onRestore={(id) => (setRestoreAs(id), setAs(`${c.name}-restored`))}
+			onDelete={(id) => void confirm({title: 'Delete this backup?', body: 'This can’t be undone.', confirm: 'Delete', danger: true, icon: 'alert'}).then((ok) => ok && action.mutate({path: 'containers.deleteBackup', input: {file: id, ...(hostId ? {hostId} : {})}, done: 'Backup deleted'}))}
+			below={(row) =>
+				restoreAs === row.id ? (
+					<div style={{display: 'flex', flexWrap: 'wrap', gap: 8, padding: '4px 12px 12px', alignItems: 'end'}}>
+						<div style={{flex: '1 1 120px', minWidth: 0}}>
+							<TextField id="bk-as" label="Restore as a new container named" value={as} onChange={(v) => setAs(v.toLowerCase())} hint={nameProblemOf(as, taken)} />
 						</div>
-					)}
-				</div>
-			))}
-			{!list.isLoading && !list.data?.length && <p className="quiet" style={{padding: '4px 12px'}}>No backups yet.</p>}
-			<Row icon="download" label={c.job === 'backing up' ? 'Backing up…' : 'Back up now'} disabled={busy} onClick={() => action.mutate({path: 'containers.backup', input: {name: c.name, ...(hostId ? {hostId} : {})}, done: `Backing up ${c.name}`})} />
-		</Group>
+						<button type="button" className="btn small" disabled={!!nameProblemOf(as, taken) || action.isPending} onClick={() => action.mutate({path: 'containers.restoreBackup', input: {file: row.id, as, ...(hostId ? {hostId} : {})}, done: `Restoring as ${as}`}, {onSuccess: () => setRestoreAs(null)})}>
+							Restore
+						</button>
+					</div>
+				) : null
+			}
+		/>
 	)
 }
 
@@ -244,7 +237,6 @@ export function ContainerDetail({c, all, onBack, onOpen, page = false}: {c: Cont
 	const [term, setTerm] = useState<null | 'console'>(null)
 	const [tab, setTab] = useState('summary')
 	const [pw, setPw] = useState('')
-	const [snap, setSnap] = useState('')
 	const [port, setPort] = useState({host: '', inner: '', protocol: 'tcp' as 'tcp' | 'udp'})
 	const [copy, setCopy] = useState<null | 'clone' | 'template'>(null)
 	const [moving, setMoving] = useState(false)
@@ -253,6 +245,7 @@ export function ContainerDetail({c, all, onBack, onOpen, page = false}: {c: Cont
 	const [installUser, setInstallUser] = useState('')
 	const [installing, setInstalling] = useState(false)
 	const [agentTerm, setAgentTerm] = useState<string | null>(null)
+	const [folderBackups, setFolderBackups] = useState(false)
 	const pill = containerPill(c)
 	const busy = action.isPending || pill.kind === 'busy' || installing || c.job === 'installing connector'
 	const hostInput = c.hostId && c.hostId !== SERVER_FLEET_ID ? {hostId: c.hostId} : {}
@@ -524,57 +517,45 @@ export function ContainerDetail({c, all, onBack, onOpen, page = false}: {c: Cont
 
 							)},
 							{id: 'snapshots', label: 'Snapshots', body: (
-					<Group title="Snapshots">
-						{c.snapshots.length === 0 && <p className="quiet" style={{padding: '4px 12px'}}>No snapshots yet.</p>}
-						{c.snapshots.map((s) => (
-							<Row
-								key={s.name}
-								icon="history"
-								label={s.name}
-								sub={s.createdAt ? new Date(s.createdAt).toLocaleString() : undefined}
-								trailing={
-									<span style={{display: 'inline-flex', gap: 6}}>
-										<button
-											type="button"
-											className="btn small"
-											disabled={busy}
-											onClick={async () => (await confirm({title: `Go back to ${s.name}?`, body: `${c.name} returns to how it was when this snapshot was taken. Changes since then are lost.`, confirm: 'Restore', danger: true, icon: 'restart'})) && run('containers.restoreSnapshot', `${c.name} is back at ${s.name}`, {snapshot: s.name})}
-										>
-											Restore
-										</button>
-										<button type="button" className="btn small" disabled={busy} aria-label={`Delete snapshot ${s.name}`} onClick={async () => (await confirm({title: `Delete snapshot ${s.name}?`, body: 'This can’t be undone.', confirm: 'Delete', danger: true, icon: 'alert'})) && run('containers.deleteSnapshot', 'Snapshot deleted', {snapshot: s.name})}>
-											<Icon name="trash" size={14} />
-										</button>
-									</span>
-								}
-							/>
-						))}
-						<div style={{display: 'flex', flexWrap: 'wrap', gap: 8, padding: '10px 12px', alignItems: 'end'}}>
-							<div style={{flex: '1 1 120px', minWidth: 0}}>
-								<TextField id="ct-snap" label="New snapshot" value={snap} onChange={(v) => setSnap(v.replace(/[^A-Za-z0-9._-]/g, ''))} placeholder="before-update" />
-							</div>
-							<button type="button" className="btn small" disabled={busy || !snap} onClick={() => action.mutate({path: 'containers.snapshot', input: {name: c.name, snapshot: snap, ...hostInput}, done: `Snapshot ${snap} taken`}, {onSuccess: () => setSnap('')})}>
-								<Icon name="camera" size={14} /> Take
-							</button>
-						</div>
-					</Group>
-
+					<SnapshotsSection
+						rows={c.snapshots.map((s) => ({name: s.name, date: s.createdAt ? new Date(s.createdAt).toLocaleString() : ''}))}
+						canChange={!busy}
+						footnote={null}
+						pending={action.isPending}
+						cleanName={(value) => value.replace(/[^A-Za-z0-9._-]/g, '')}
+						nameValid={(value) => value.length > 0}
+						onTake={({name: snapshot}) =>
+							new Promise<void>((resolve, reject) => {
+								action.mutate({path: 'containers.snapshot', input: {name: c.name, snapshot, ...hostInput}, done: `Snapshot ${snapshot} taken`}, {onSuccess: () => resolve(), onError: () => reject(new Error('snapshot failed'))})
+							})
+						}
+						onRestore={(snapshot) => void confirm({title: `Go back to ${snapshot}?`, body: `${c.name} returns to how it was when this snapshot was taken. Changes since then are lost.`, confirm: 'Restore', danger: true, icon: 'restart'}).then((ok) => ok && run('containers.restoreSnapshot', `${c.name} is back at ${snapshot}`, {snapshot}))}
+						onDelete={(snapshot) => void confirm({title: `Delete snapshot ${snapshot}?`, body: 'This can’t be undone.', confirm: 'Delete', danger: true, icon: 'alert'}).then((ok) => ok && run('containers.deleteSnapshot', 'Snapshot deleted', {snapshot}))}
+					/>
 							)},
-							{id: 'backup', label: 'Backup', body: (
-					<Backups c={c} busy={busy} all={all} />
+							{id: 'backup', label: 'Backup', body: folderBackups && agent ? (
+					<Suspense fallback={<div className="skeleton" style={{height: 180, borderRadius: 16}} />}>
+						<ComputerBackups id={agent.id} name={c.name} onClose={() => setFolderBackups(false)} />
+					</Suspense>
+							) : (
+					<Backups
+						c={c}
+						busy={busy}
+						all={all}
+						folderBackups={
+							agent && agentMay(agent, 'backup') ? (
+								<Row icon="history" color="var(--green)" label="Folder backups" sub="Folders on this container, on a schedule" onClick={() => (haptic(8), setFolderBackups(true))} />
+							) : undefined
+						}
+					/>
 							)},
 							{id: 'files', label: 'Files', body: (
-					agent && agent.online && agentMay(agent, 'files') ? (
-						<Suspense fallback={<div className="skeleton" style={{height: 180, borderRadius: 16}} />}>
-							<MachineFiles scope={{kind: 'computer', id: agent.id, name: c.name}} windowId={`container:${containerFleetId(c)}`} />
-						</Suspense>
-					) : c.status === 'running' ? (
-						<Suspense fallback={<div className="skeleton" style={{height: 180, borderRadius: 16}} />}>
-							<MachineFiles scope={{kind: 'container', name: c.name, hostId: c.hostId && c.hostId !== SERVER_FLEET_ID ? c.hostId : 'server'}} windowId={`container:${containerFleetId(c)}`} />
-						</Suspense>
-					) : (
-						<p className="quiet">Start the container to see its files.</p>
-					)
+					<FilesSection
+						name={c.name}
+						stopped={c.status !== 'running'}
+						windowId={`container:${containerFleetId(c)}`}
+						scope={agent && agent.online && agentMay(agent, 'files') ? {kind: 'computer', id: agent.id, name: c.name} : {kind: 'container', name: c.name, hostId: c.hostId && c.hostId !== SERVER_FLEET_ID ? c.hostId : 'server'}}
+					/>
 							)},
 							...(c.nixos
 								? [
