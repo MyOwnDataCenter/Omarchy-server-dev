@@ -75,11 +75,14 @@ test('featuresFor keeps FEATURE_ORDER and drops what that kind cannot do', () =>
 	}
 	assert.deepEqual(featuresFor('vm', allCaps), [...FEATURE_ORDER])
 	assert.deepEqual(featuresFor('vm', noneCaps), ['summary', 'options'])
-	const computerAll = FEATURE_ORDER.filter((id) => !['devices', 'hardware', 'cloudinit', 'monitor', 'history'].includes(id))
+	const computerAll = FEATURE_ORDER.filter((id) => !['hardware', 'cloudinit', 'monitor', 'history'].includes(id))
 	assert.deepEqual(featuresFor('computer', allCaps), [...computerAll])
 	assert.deepEqual(featuresFor('server', allCaps), [...computerAll])
-	assert.equal(featuresFor('computer', allCaps).includes('devices'), false)
-	assert.equal(featuresFor('server', allCaps).includes('devices'), false)
+	assert.equal(featuresFor('computer', allCaps).includes('devices'), true)
+	assert.equal(featuresFor('server', allCaps).includes('devices'), true)
+	assert.equal(featuresFor('computer', {...allCaps, devices: false}).includes('devices'), false)
+	assert.equal(featuresFor('server', {...allCaps, devices: false}).includes('devices'), false)
+	assert.equal(featuresFor('container', {...allCaps, devices: true}).includes('devices'), false)
 	assert.deepEqual(featuresFor('computer', noneCaps), ['summary', 'options'])
 	assert.deepEqual(featuresFor('server', noneCaps), ['summary', 'options'])
 	const partial = {...allCaps, apps: false, storage: false, snapshots: false, backups: false}

@@ -71,21 +71,15 @@ export const POWER: Record<PowerActionId, PowerSpec> = {
 	hibernate: {label: 'Hibernate', icon: 'download', color: 'var(--teal)'},
 }
 
-// Devices is USB passthrough on a guest. A container is told so by name. A computer's "nested-guest
-// controls" are the same tab, and this server uses that computer rule rather than a special entrypoint.
-const KIND_BLOCK: Record<MachineKind, ReadonlySet<FeatureId>> = {
-	vm: new Set(),
-	container: new Set(['apps', 'storage', 'devices']),
-	computer: new Set(['devices']),
-	server: new Set(['devices']),
-}
+// A container cannot do Apps, Storage, or Devices. Devices is USB, so a server or a computer still gets it when that cap is on.
+const CONTAINER_BLOCK: ReadonlySet<FeatureId> = new Set(['apps', 'storage', 'devices'])
 
 /** Ids in FEATURE_ORDER. Summary and Options are always on. Hardware, Cloud-Init, Monitor, and Task history are virtual-machine caps. */
 export function featuresFor(kind: MachineKind, caps: MachineCaps): FeatureId[] {
 	return FEATURE_ORDER.filter((id) => {
 		if (id === 'summary' || id === 'options') return true
 		if (id === 'hardware' || id === 'cloudinit' || id === 'monitor' || id === 'history') return kind === 'vm' && caps[id]
-		if (KIND_BLOCK[kind].has(id)) return false
+		if (kind === 'container' && CONTAINER_BLOCK.has(id)) return false
 		return caps[id]
 	})
 }
