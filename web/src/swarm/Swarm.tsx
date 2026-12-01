@@ -38,6 +38,7 @@ import {StoragePage, StoragePanel} from '../screens/Storage'
 import {useDesktop} from '../desktop/Desktop'
 import {BackupsSection} from '../machines/page/BackupsSection'
 import {FilesSection} from '../machines/page/FilesSection'
+import {NetworkSection} from '../machines/page/NetworkSection'
 import {MachinePage} from '../machines/page/MachinePage'
 import {featuresFor, type FeatureId, type MachineCaps, type PowerActionId} from '../machines/page/features'
 import {ComputerBackups} from '../backups'
@@ -479,6 +480,11 @@ export function ConnectorControls({a, onTerminal, power = true}: {a: Agent; onTe
 	)
 }
 
+function computerAddresses(a: Agent): string[] {
+	const macs = a.macs?.length ? a.macs : (a.info?.macs ?? [])
+	return [...new Set(macs)]
+}
+
 export function ComputerMachinePage({
 	a,
 	onClose,
@@ -636,6 +642,15 @@ export function ComputerMachinePage({
 					},
 				]
 			: []),
+		...(computerAddresses(a).length
+			? [
+					{
+						id: 'network',
+						label: 'Network',
+						body: <NetworkSection addresses={computerAddresses(a)} />,
+					},
+				]
+			: []),
 		{
 			id: 'backups',
 			label: 'Backups',
@@ -711,7 +726,7 @@ export function ComputerMachinePage({
 		files: may(a, 'files'),
 		apps: a.online,
 		storage: true,
-		network: false,
+		network: computerAddresses(a).length > 0,
 		devices: false,
 		clips: true,
 		snapshots: false,

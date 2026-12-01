@@ -13,6 +13,7 @@ import {isOwner} from '../isOwner'
 import {BackupsSection} from '../machines/page/BackupsSection'
 import {FilesSection} from '../machines/page/FilesSection'
 import {MachinePage} from '../machines/page/MachinePage'
+import {NetworkSection} from '../machines/page/NetworkSection'
 import {OptionsSection} from '../machines/page/OptionsSection'
 import {SnapshotsSection} from '../machines/page/SnapshotsSection'
 import {autostartHint} from '../machines/page/sections'
@@ -428,40 +429,29 @@ export function ContainerDetail({c, all, onBack, onOpen, page = false}: {c: Cont
 					<Resources key={`${c.cpus}-${c.memory}-${c.disk}-${c.cpuAllowance}-${c.cpuPriority}-${c.swap}`} c={c} busy={busy} run={run} />
 							</div>)},
 							{id: 'network', label: 'Network', body: (
-					<Group title="Open ports" footer={remoteHost ? `Opens a port on ${hostLabel}, the computer that hosts this container, and passes it through. Only the ports listed here are reachable from outside that computer.` : 'Opens a port on this server to your home network and passes it to the container. Only the ports listed here are reachable from outside the server.'}>
-						{c.ports.map((p) => (
-							<Row
-								key={`${p.protocol}-${p.hostPort}`}
-								icon="link"
-								label={`${p.hostPort} → ${p.containerPort ?? '?'}`}
-								sub={p.protocol.toUpperCase()}
-								trailing={
-									<button type="button" className="btn small" disabled={busy} aria-label={`Close port ${p.hostPort}`} onClick={() => run('containers.removePort', `Closed port ${p.hostPort}`, {protocol: p.protocol, hostPort: p.hostPort})}>
-										<Icon name="trash" size={14} />
-									</button>
-								}
-							/>
-						))}
-						<div style={{display: 'flex', gap: 8, padding: '10px 12px', alignItems: 'end', flexWrap: 'wrap'}}>
-							<div style={{flex: '1 1 90px', minWidth: 0}}>
-								<TextField id="ct-hp" label="Server port" value={port.host} onChange={(v) => setPort({...port, host: v})} numeric placeholder="8080" />
-							</div>
-							<div style={{flex: '1 1 90px', minWidth: 0}}>
-								<TextField id="ct-cp" label="Container port" value={port.inner} onChange={(v) => setPort({...port, inner: v})} numeric placeholder="80" />
-							</div>
-							<button type="button" className="btn small" onClick={() => setPort({...port, protocol: port.protocol === 'tcp' ? 'udp' : 'tcp'})}>
-								{port.protocol.toUpperCase()}
-							</button>
-							<button
-								type="button"
-								className="btn small"
-								disabled={busy || !port.host || !port.inner}
-								onClick={() => action.mutate({path: 'containers.addPort', input: {name: c.name, ...(c.hostId && c.hostId !== SERVER_FLEET_ID ? {hostId: c.hostId} : {}), protocol: port.protocol, hostPort: Number(port.host), containerPort: Number(port.inner)}, done: `Port ${port.host} is open`}, {onSuccess: () => setPort({host: '', inner: '', protocol: port.protocol})})}
-							>
-								<Icon name="plus" size={14} /> Open
-							</button>
-						</div>
-					</Group>
+					<NetworkSection
+						addresses={c.addresses.map((a) => a.address)}
+						footer={remoteHost ? `Opens a port on ${hostLabel}, the computer that hosts this container, and passes it through. Only the ports listed here are reachable from outside that computer.` : 'Opens a port on this server to your home network and passes it to the container. Only the ports listed here are reachable from outside the server.'}
+						rows={c.ports.map((p) => ({
+							id: `${p.protocol}-${p.hostPort}`,
+							outside: String(p.hostPort),
+							inside: p.containerPort == null ? '?' : String(p.containerPort),
+							protocol: p.protocol,
+							closeDisabled: busy,
+							closeLabel: `Close port ${p.hostPort}`,
+							onClose: () => run('containers.removePort', `Closed port ${p.hostPort}`, {protocol: p.protocol, hostPort: p.hostPort}),
+						}))}
+						add={{
+							outside: port.host,
+							inside: port.inner,
+							protocol: port.protocol,
+							onOutside: (host) => setPort({...port, host}),
+							onInside: (inner) => setPort({...port, inner}),
+							onProtocol: (protocol) => setPort({...port, protocol}),
+							openDisabled: busy || !port.host || !port.inner,
+							onOpen: () => action.mutate({path: 'containers.addPort', input: {name: c.name, ...(c.hostId && c.hostId !== SERVER_FLEET_ID ? {hostId: c.hostId} : {}), protocol: port.protocol, hostPort: Number(port.host), containerPort: Number(port.inner)}, done: `Port ${port.host} is open`}, {onSuccess: () => setPort({host: '', inner: '', protocol: port.protocol})}),
+						}}
+					/>
 
 							)},
 							{id: 'snapshots', label: 'Snapshots', body: (

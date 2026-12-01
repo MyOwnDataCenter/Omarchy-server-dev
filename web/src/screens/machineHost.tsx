@@ -4,6 +4,7 @@ import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query'
 import {mutate, query} from '../api'
 import {Icon} from '../icons'
 import {Field, Row, Segmented, Sheet, SheetHeader, useConfirm, useToast} from '../ui'
+import {NetworkSection} from '../machines/page/NetworkSection'
 import {hostnameAddress} from './hostnameHint'
 import {TailscaleSheet} from './Tailscale'
 import {wifiRowValue} from './wifiRow'
@@ -197,11 +198,12 @@ export function ServerNetwork() {
 	const ts = tailscale.data
 	const tsValue = tailscale.isError ? 'Unavailable' : !ts ? '' : !ts.available ? 'Not running' : ts.backendState === 'Running' ? (ts.self?.ips.find((ip) => ip.includes('.')) ?? ts.self?.ips[0] ?? 'Connected') : ts.backendState === 'NeedsLogin' ? 'Sign in' : ts.backendState
 	const [sheet, setSheet] = useState<null | 'hostname' | 'wifi' | 'tailscale'>(null)
+	const ipList = ips.data ?? []
 	return (
 		<>
+			<NetworkSection addresses={ipList.length ? ipList : ['–']} addressLabel="IP address" />
 			<div className="glass group">
 				<Row icon="network" color="var(--teal)" label="Device name" value={hostname.data ? `${hostname.data}.local` : ''} onClick={() => setSheet('hostname')} />
-				<Row icon="networking" color="var(--blue)" label="IP address" value={(ips.data ?? []).join(', ') || '–'} />
 				{wifiSupported.data && <Row icon="wifi" color="var(--blue)" label="Wi-Fi" value={wifiRowValue(wifi.data)} onClick={() => setSheet('wifi')} />}
 				<Row icon="networking" color="var(--purple, #8b5cf6)" label="Tailscale" value={tsValue} onClick={() => setSheet('tailscale')} />
 			</div>

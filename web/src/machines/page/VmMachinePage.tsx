@@ -1,6 +1,7 @@
 import {lazy, Suspense, useEffect, useState, type ReactNode} from 'react'
 
-import {mutate, query, type Machine} from '../../api'
+import {mutate, query, type Machine, type PortForward} from '../../api'
+import {useMachines} from '../../data'
 import {GuestClips} from '../../clips/GuestClips'
 import {GuestLive} from '../../fleet/GuestLive'
 import {SERVER_FLEET_ID} from '../../fleet/list'
@@ -11,11 +12,12 @@ import {Icon} from '../../icons'
 import {useBackups, useMachineAction, useMachineDetails, when, type MachineDetails} from '../api'
 import {backupListView} from '../backupList'
 import {stopped} from '../panelKit'
-import {PortForwarding} from '../PortForwarding'
+import {PORT_MAX, PORT_MIN, forwardAddMessage, forwardRemoveMessage, nextFreePort, takenPorts} from '../portForwardingState'
 import {BootOrder} from '../OptionsPanel'
 import {CloudInitPanel, HardwarePanel, HistoryPanel, MonitorPanel, PendingBanner, SummaryPanel, usePowerActions} from '../panels'
 import {BackupsSection} from './BackupsSection'
 import {FilesSection} from './FilesSection'
+import {NetworkSection} from './NetworkSection'
 import {OptionsSection} from './OptionsSection'
 import {autostartHint, snapshotFootnote} from './sections'
 import {SnapshotsSection} from './SnapshotsSection'
@@ -24,7 +26,7 @@ import {NixosConfigPanel} from '../../nixos/NixosConfigPanel'
 import {StoragePanel} from '../../screens/Storage'
 import {guestAgent} from '../../swarm/guestLink'
 import {agentMay, useSwarm} from '../../swarm/Swarm'
-import {bytes, machineStatus, useConfirm} from '../../ui'
+import {bytes, haptic, machineStatus, useConfirm} from '../../ui'
 import {useDesktopShell} from './DesktopShell'
 import type {FeatureId, MachineCaps, MachinePowerState, PowerActionId} from './features'
 import {MachinePage} from './MachinePage'
@@ -107,7 +109,7 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack, bare}: {m
 					onDelete={() => void power.remove(onClose)}
 				/>
 			)
-		if (id === 'network') return <PortForwarding machine={m} />
+		if (id === 'network') return <VmNetwork machine={m} />
 		if (id === 'devices') return <DevicesPanel guest={{kind: 'machine', id: m.id, name: m.name, hostId: m.hostId}} />
 		if (id === 'clips') return <GuestClips machine={m} />
 		if (id === 'snapshots') return <VmSnapshots d={d} />
@@ -192,6 +194,82 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack, bare}: {m
 				)}
 			/>
 		</MachinePage>
+	)
+}
+
+const PORT_PRESETS = [
+	{label: 'SSH', guestPort: 22, hostPort: 42222},
+	{label: 'Web (80)', guestPort: 80, hostPort: 48080},
+	{label: 'Web (443)', guestPort: 443, hostPort: 48443},
+	{label: 'Remote desktop', guestPort: 3389, hostPort: 43389},
+]
+
+function VmNetwork({machine: m}: {machine: Machine}) {
+	const action = useMachineAction()
+	const allMachines = useMachines().data ?? []
+	const forwards = m.portForwards ?? []
+	const [hostPort, setHostPort] = useState('')
+	const [guestPort, setGuestPort] = useState('')
+	const [protocol, setProtocol] = useState<PortForward['protocol']>('tcp')
+	const taken = takenPorts(allMachines, m)
+	const freePort = (wanted: number) => nextFreePort(wanted, taken, 'tcp')
+	const host = typeof location !== 'undefined' ? location.hostname : 'your-backend'
+	const h = Number(hostPort)
+	const g = Number(guestPort)
+	const inRange = Number.isInteger(h) && h >= PORT_MIN && h <= PORT_MAX
+	const portTaken = inRange && taken.has(`${protocol}:${h}`)
+	const valid = inRange && Number.isInteger(g) && g >= 1 && g <= 65_535 && !portTaken
+	const isLive = m.state === 'running' || m.state === 'suspended'
+	if (m.networkMode === 'bridged') return null
+	const save = (next: PortForward[], done: string, onSuccess?: () => void) => {
+		haptic(8)
+		action.mutate({path: 'machines.updateSettings', input: {id: m.id, portForwards: next}, done}, onSuccess ? {onSuccess} : undefined)
+	}
+	const notice = hostPort && !inRange ? 'The server port must be between 40000 and 49999.' : portTaken ? `Port ${h} is already forwarded.` : undefined
+	return (
+		<NetworkSection
+			before={<PendingBanner d={m} />}
+			addresses={m.ipAddress ? [m.ipAddress] : undefined}
+			footer={`${m.name} is on the server's private network${m.ipAddress ? ` (${m.ipAddress})` : ''}. Forward a port to reach a service inside it from your other devices.`}
+			rows={forwards.map((f) => ({
+				id: f.id,
+				outside: String(f.hostPort),
+				inside: String(f.guestPort),
+				protocol: f.protocol,
+				detail: `${host}:${f.hostPort}`,
+				pending: f.protocol === 'tcp' && !!f.pending,
+				openHref: f.protocol === 'tcp' && !f.pending ? `http://${host}:${f.hostPort}` : undefined,
+				closeDisabled: action.isPending,
+				closeLabel: `Remove forward ${f.hostPort}`,
+				closeText: 'Remove',
+				onClose: () => save(forwards.filter((x) => x.id !== f.id), forwardRemoveMessage(m.name, f.hostPort, isLive)),
+			}))}
+			add={{
+				outside: hostPort,
+				inside: guestPort,
+				protocol,
+				onOutside: setHostPort,
+				onInside: setGuestPort,
+				onProtocol: setProtocol,
+				openDisabled: !valid || action.isPending,
+				notice,
+				presets: PORT_PRESETS.filter((p) => !forwards.some((f) => f.guestPort === p.guestPort)).map((p) => ({
+					label: p.label,
+					onPick: () => {
+						setGuestPort(String(p.guestPort))
+						setHostPort(String(freePort(p.hostPort)))
+						setProtocol('tcp')
+					},
+				})),
+				onOpen: () => {
+					const id = `fwd-${Date.now().toString(36)}`
+					save([...forwards, {id, protocol, hostPort: h, guestPort: g}], forwardAddMessage(m.name, host, h, isLive), () => {
+						setHostPort('')
+						setGuestPort('')
+					})
+				},
+			}}
+		/>
 	)
 }
 
