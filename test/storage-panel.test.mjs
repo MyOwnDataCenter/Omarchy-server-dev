@@ -32,8 +32,4 @@ test('storage opens in its own panel and closes back to the machine', async () =
 
 	const backups = await read('../web/src/backups.tsx')
 	assert.match(backups, /\{onBack && \(/)
-
-	const vm = await read('../web/src/machines/pveDetail.tsx')
-	assert.match(vm, /<StoragePage target=\{storage\} \/>/)
-	assert.match(vm, /setStorage\(null\)/)
 })

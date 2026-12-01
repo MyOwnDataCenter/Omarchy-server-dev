@@ -1,63 +1,9 @@
-import {useEffect, useMemo, useState} from 'react'
+import {useMemo, useState} from 'react'
 
 import {Icon} from '../icons'
-import {haptic} from '../ui'
 import {useMachineAction, type MachineDetails} from './api'
-import {Actions, Field, PendingBanner, Row, Rows, Toggle} from './panelKit'
+import {Actions} from './panelKit'
 
-export function OptionsPanel({d}: {d: MachineDetails}) {
-	const action = useMachineAction()
-	const [open, setOpen] = useState<string | null>(null)
-	const o = d.options
-	const toggle = (k: string) => (haptic(5), setOpen(open === k ? null : k))
-	const set = (input: Record<string, unknown>, done: string) => action.mutate({path: 'machines.updateOptions', input: {id: d.id, ...input}, done}, {onSuccess: () => setOpen(null)})
-	const [name, setName] = useState(d.name)
-	const [order, setOrder] = useState(String(o.startupOrder ?? ''))
-	const [delay, setDelay] = useState(String(o.startupDelay ?? 0))
-	useEffect(() => {
-		if (open === 'name') setName(d.name)
-	}, [open, d.name])
-	useEffect(() => {
-		if (open === 'order') {
-			setOrder(String(o.startupOrder ?? ''))
-			setDelay(String(o.startupDelay ?? 0))
-		}
-	}, [open, o.startupOrder, o.startupDelay])
-	const flag = (k: keyof MachineDetails['options'], label: string, note: string) => (
-		<Toggle label={label} note={note} on={!!o[k]} disabled={action.isPending} onChange={(v) => action.mutate({path: 'machines.updateOptions', input: {id: d.id, [k]: v}, done: `${label} ${v ? 'on' : 'off'}`})} />
-	)
-	return (
-		<div className="mx-panel">
-			<PendingBanner d={d} />
-			<Rows>
-				<Row icon="pencil" label="Name" value={d.name} open={open === 'name'} onClick={() => toggle('name')}>
-					<Field label="Name">
-						<input className="field" value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
-					</Field>
-					<Actions onCancel={() => setOpen(null)} saving={action.isPending} disabled={!name.trim() || name === d.name} onSave={() => set({name: name.trim()}, 'Renamed')} />
-				</Row>
-				<Row icon="restart" label="Start/Shutdown order" value={`order=${o.startupOrder ?? 'any'}, delay=${o.startupDelay}s`} open={open === 'order'} onClick={() => toggle('order')}>
-					<div className="mx-grid2">
-						<Field label="Start order" hint="Lower starts first; empty for any.">
-							<input className="field" inputMode="numeric" value={order} onChange={(e) => setOrder(e.target.value.replace(/\D/g, '').slice(0, 3))} />
-						</Field>
-						<Field label="Delay after (seconds)" hint="Before the next machine starts.">
-							<input className="field" inputMode="numeric" value={delay} onChange={(e) => setDelay(e.target.value.replace(/\D/g, '').slice(0, 3))} />
-						</Field>
-					</div>
-					<Actions onCancel={() => setOpen(null)} saving={action.isPending} onSave={() => set({startupOrder: order === '' ? null : Number(order), startupDelay: Number(delay) || 0}, 'Start order saved')} />
-				</Row>
-				<Row icon="list" label="Boot order" value={d.boot.map((b) => bootName(d, b)).join(', ')} open={open === 'boot'} onClick={() => toggle('boot')}>
-					<BootOrder d={d} onDone={() => setOpen(null)} />
-				</Row>
-			</Rows>
-			<div className="mx-flags">
-				{flag('onBoot', 'Start at boot', 'Starts with the server, in its start order.')}
-				{flag('protection', 'Protection', 'Prevents deleting this machine until it’s turned off.')}
-			</div>
-		</div>
-	)
-}
 const bootName = (d: MachineDetails, id: string) => {
 	if (id === 'net') return 'Network (PXE)'
 	const x = d.hardware.disks.find((y) => y.id === id)

@@ -5,7 +5,6 @@ import {test} from 'node:test'
 import {canStartMove, initialMoveMode, moveDestinations} from '../web/src/fleet/moveGuest.ts'
 
 const sheet = readFileSync(new URL('../web/src/fleet/MoveGuestSheet.tsx', import.meta.url), 'utf8')
-const vm = readFileSync(new URL('../web/src/machines/pveDetail.tsx', import.meta.url), 'utf8')
 const phone = readFileSync(new URL('../web/src/machines/page/VmMachinePage.tsx', import.meta.url), 'utf8')
 const containers = readFileSync(new URL('../web/src/containers/ContainerDetail.tsx', import.meta.url), 'utf8')
 const options = readFileSync(new URL('../web/src/machines/page/OptionsSection.tsx', import.meta.url), 'utf8')
@@ -40,7 +39,7 @@ test('Move to… is on machines and containers and prefers Offline when Live is 
 	assert.match(sheet, /initialMoveMode/)
 	assert.match(sheet, /Live/)
 	assert.match(sheet, /Offline/)
-	assert.match(vm, /Move to…/)
+	assert.match(phone, /onMove/)
 	assert.match(phone, /OptionsSection/)
 	assert.match(containers, /OptionsSection/)
 	assert.match(options, /Move to…/)

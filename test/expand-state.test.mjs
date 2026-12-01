@@ -16,7 +16,12 @@ test('a backup history row reports whether its results are showing', () => {
 })
 
 test('Take snapshot and Back up now report whether their form is open', () => {
-	const s = src('machines/SnapshotsPanel.tsx') + src('machines/BackupsPanel.tsx')
-	assert.match(s, /onClick=\{\(\) => setTaking\(!taking\)\}[^>]*aria-expanded=\{taking\}/)
-	assert.match(s, /onClick=\{\(\) => setAsking\(!asking\)\}[^>]*aria-expanded=\{asking\}/)
+	const snaps = src('machines/page/SnapshotsSection.tsx')
+	const backups = src('machines/page/BackupsSection.tsx')
+	const vm = src('machines/page/VmMachinePage.tsx')
+	assert.match(snaps, /aria-expanded=\{taking\}/)
+	assert.match(snaps, /setTaking\(\(open\) => !open\)/)
+	assert.match(backups, /aria-expanded=\{askNotes \? asking : undefined\}/)
+	assert.match(backups, /setAsking\(\(open\) => !open\)/)
+	assert.match(vm, /askNotes/)
 })

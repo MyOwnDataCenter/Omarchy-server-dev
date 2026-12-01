@@ -1,33 +1,14 @@
 // The settings of one machine. Each panel edits in place: tap or click a row to change it.
 import {usePins} from '../fleet/PinButton'
 import {SERVER_FLEET_ID} from '../fleet/list'
-import type {IconName} from '../icons'
 import {duration, haptic, useConfirm} from '../ui'
 import {useMachineAction} from './api'
 
-export type PanelId = 'summary' | 'hardware' | 'cloudinit' | 'options' | 'network' | 'usb' | 'clips' | 'snapshots' | 'backups' | 'history' | 'monitor'
-export const PANELS: {id: PanelId; label: string; icon: IconName}[] = [
-	{id: 'summary', label: 'Summary', icon: 'activity'},
-	{id: 'hardware', label: 'Hardware', icon: 'cpu'},
-	{id: 'cloudinit', label: 'Cloud-Init', icon: 'key'},
-	{id: 'options', label: 'Options', icon: 'settings'},
-	{id: 'network', label: 'Port forwarding', icon: 'networking'},
-	{id: 'usb', label: 'Devices', icon: 'usb'},
-	{id: 'clips', label: 'Clip book', icon: 'clipboard'},
-	{id: 'snapshots', label: 'Snapshots', icon: 'history'},
-	{id: 'backups', label: 'Backup', icon: 'save'},
-	{id: 'history', label: 'Task History', icon: 'list'},
-	{id: 'monitor', label: 'Monitor', icon: 'logs'},
-]
-
 export {Chart, PendingBanner} from './panelKit'
-export {BackupsPanel} from './BackupsPanel'
 export {CloudInitPanel} from './CloudInitPanel'
 export {HardwarePanel} from './HardwarePanel'
 export {HistoryPanel, TaskTable} from './HistoryPanel'
 export {MonitorPanel} from './MonitorPanel'
-export {OptionsPanel} from './OptionsPanel'
-export {SnapshotsPanel} from './SnapshotsPanel'
 export {SummaryPanel} from './SummaryPanel'
 
 // ---- power and machine actions ----------------------------------------------------------------

@@ -715,8 +715,6 @@ test('the Devices panel asks the hosting computer for its sticks', async () => {
 	assert.match(src, /Plug a serial adapter or Zigbee stick into this server/)
 	const machines = await readFile(new URL('../web/src/machines/page/VmMachinePage.tsx', import.meta.url), 'utf8')
 	assert.match(machines, /hostId: m\.hostId/)
-	const detail = await readFile(new URL('../web/src/machines/pveDetail.tsx', import.meta.url), 'utf8')
-	assert.match(detail, /hostId: m\.hostId/)
 })
 
 test('a member cannot start a remote guest', async () => {

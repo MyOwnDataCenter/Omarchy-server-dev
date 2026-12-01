@@ -1,6 +1,6 @@
 // One feature map for this server, a joined computer, a virtual machine, and a system container.
-// Icons are copied from the control that already represents that feature. PANELS supplies the virtual-machine
-// section icons. Where a container uses a different glyph, the physical page (ServerSheet / GuestLive) wins:
+// Icons are copied from the control that already represents that feature. Where a container uses a different
+// glyph, the physical page (ServerSheet / GuestLive) wins:
 // Backups stays `save` (the section), not the container's `download` or the inner row's `history`.
 // Config has no icon of its own; `file-text` is the configuration.nix document.
 // Hibernate's button is `download`. Suspend's button is `power`, the same glyph as Shut down.

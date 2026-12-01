@@ -90,26 +90,33 @@ test('#201: port forwarding tracks ports across all machines and resets form onl
 	assert.equal(nextFreePort(42222, taken, 'tcp'), 42223)
 	assert.equal(nextFreePort(49999, taken, 'tcp'), PORT_MIN)
 
-	const src = await readFile(new URL('../web/src/machines/PortForwarding.tsx', import.meta.url), 'utf8')
+	const src = await readFile(new URL('../web/src/machines/page/VmMachinePage.tsx', import.meta.url), 'utf8')
 	assert.match(src, /useMachines\(/)
 	assert.match(src, /takenPorts\(/)
-	const addBlock = src.match(/const add = \([\s\S]*?\n\t\}/)?.[0] ?? ''
-	assert.match(addBlock, /onSuccess|\(\) => \{[\s\S]*setAdding\(false\)/, 'add() must close form only in onSuccess')
+	const saveBlock = src.match(/const save = \(next: PortForward\[\], done: string, onSuccess\?: \(\) => void\) => \{[\s\S]*?\n\t\}/)?.[0] ?? ''
+	assert.match(saveBlock, /onSuccess \? \{onSuccess\}/, 'the clearer is only the mutation onSuccess')
+	const openAt = src.indexOf('onOpen: () => {')
+	const openBlock = src.slice(openAt, src.indexOf('},', openAt))
+	assert.ok(openAt !== -1 && openBlock.includes('save('), 'open handler found')
+	assert.ok(openBlock.indexOf('save(') < openBlock.indexOf("setHostPort('')"), 'the form resets only inside the success callback')
+	assert.match(openBlock, /setGuestPort\(''\)/)
 })
 
 test('#208: flipping an Options switch leaves open Name and Start order editors intact', async () => {
-	const src = await readFile(new URL('../web/src/machines/OptionsPanel.tsx', import.meta.url), 'utf8')
-	const block = src.match(/export function OptionsPanel[\s\S]*?\n\}\nconst bootName/)?.[0] ?? ''
-	assert.ok(block.length > 0, 'OptionsPanel found')
-	const flagBlock = block.match(/const flag = [\s\S]*?\n\t\)/)?.[0] ?? ''
-	assert.ok(flagBlock.length > 0, 'flag helper found')
-	assert.equal(/\bset\(/.test(flagBlock), false, 'flag must not call row-closing set()')
-	assert.equal(/setOpen\(/.test(flagBlock), false, 'flag must not call setOpen')
-	assert.match(flagBlock, /action\.mutate\(/)
-	assert.match(block, /if \(open === 'name'\)\s*setName\(d\.name\)/)
-	assert.match(block, /if \(open === 'order'\)/)
-	assert.match(block, /set\([^\n]*'Renamed'/)
-	assert.match(block, /set\([^\n]*'Start order saved'/)
+	const vm = await readFile(new URL('../web/src/machines/page/VmMachinePage.tsx', import.meta.url), 'utf8')
+	const section = await readFile(new URL('../web/src/machines/page/OptionsSection.tsx', import.meta.url), 'utf8')
+	const toggle = vm.match(/onToggle: \(on\) => set\(\{[^}]+\}, `Start at boot[^`]*`\)/)?.[0] ?? ''
+	assert.ok(toggle.length > 0, 'Start at boot toggle found')
+	assert.match(toggle, /onBoot: on/)
+	assert.equal(/\bname\b/.test(toggle), false, 'the switch must not rename')
+	assert.equal(/setOpen\(/.test(toggle), false, 'the switch must not close an editor')
+	assert.equal(/startupOrder/.test(toggle), false, 'the switch must not save the start order')
+	assert.match(vm, /onRename: \(name\) => set\(\{name\}, 'Renamed'\)/)
+	assert.match(vm, /onSaveOrder: \(order, delay\) => set\(\{startupOrder:/)
+	const boot = section.slice(section.indexOf('title="Start at boot"'), section.indexOf('title="Signing in"'))
+	const switchLine = boot.split('\n').find((line) => line.includes('<Switch') && line.includes('Start at boot')) ?? ''
+	assert.match(switchLine, /onChange=\{autostart\.onToggle\}/)
+	assert.equal(/setNameValue|setOrder|onRename|onSaveOrder|setOpen/.test(switchLine), false)
 })
 
 test('#659: tasks left running when omarchyd restarted are marked error on startup', async (t) => {
@@ -421,10 +428,11 @@ test('#200: port forwards added while running are marked pending until restart a
 	assert.match(forwardRemoveMessage('Box', 48080, true), /applies the next time Box starts/)
 	assert.equal(forwardRemoveMessage('Box', 48080, false), 'Removed port 48080')
 
-	const pfSrc = await readFile(new URL('../web/src/machines/PortForwarding.tsx', import.meta.url), 'utf8')
+	const pfSrc = await readFile(new URL('../web/src/machines/page/VmMachinePage.tsx', import.meta.url), 'utf8')
+	const netSrc = await readFile(new URL('../web/src/machines/page/NetworkSection.tsx', import.meta.url), 'utf8')
 	assert.match(pfSrc, /<PendingBanner d=\{m\} \/>/)
 	assert.match(pfSrc, /f\.pending/)
-	assert.match(pfSrc, /After restart/)
+	assert.match(netSrc, /After restart/)
 })
 
 test('#314: ejecting CD/DVD media from a running machine reports QEMU errors and preserves media', async (t) => {
