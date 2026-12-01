@@ -71,6 +71,8 @@ export function ServerSheet({
 	const currentTheme = installed.find((t) => t.current)?.name ?? ''
 	const [tab, setTab] = useState<FeatureId>(layout === 'nav' ? 'summary' : 'files')
 	const [more, setMore] = useState<'storage' | 'backups' | null>(null)
+	const [containersOpen, setContainersOpen] = useState(false)
+	const [logsOpen, setLogsOpen] = useState(false)
 	const online = !node.isError
 	const caps: MachineCaps = {
 		files: true,
@@ -200,8 +202,16 @@ export function ServerSheet({
 						<Row icon="machine" color="var(--accent)" label="Machines" trailing={n ? <b>{`${n.counts.running} of ${n.counts.total} online`}</b> : undefined} />
 					</SheetGroup>
 					{hostOnly('machines')}
-					{hostOnly('containers')}
-					{hostOnly('logs')}
+					{(hostOnly('containers') || hostOnly('logs')) && (
+						<div className="glass group">
+							{hostOnly('containers') && (
+								<Row icon="category" label="LXC containers" expanded={containersOpen} onClick={() => (haptic(6), setContainersOpen((open) => !open))} />
+							)}
+							{hostOnly('logs') && <Row icon="logs" label="Logs" expanded={logsOpen} onClick={() => (haptic(6), setLogsOpen((open) => !open))} />}
+						</div>
+					)}
+					{containersOpen && hostOnly('containers')}
+					{logsOpen && hostOnly('logs')}
 				</>
 			) : current === 'storage' ? (
 				<StoragePage target="host" />

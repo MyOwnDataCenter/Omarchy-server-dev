@@ -512,6 +512,7 @@ export function ComputerMachinePage({
 	const [services, setServices] = useState(false)
 	const [term, setTerm] = useState<{input?: string} | null>(null)
 	const [screenOn, setScreenOn] = useState(false)
+	const [containersOpen, setContainersOpen] = useState(false)
 	const [tab, setTab] = useState(layout === 'nav' ? 'summary' : 'files')
 	const m = a.metrics
 	const desk = a.info?.desktop
@@ -775,7 +776,12 @@ export function ComputerMachinePage({
 					)}
 					{hostOnly('services')}
 					{hostOnly('machines')}
-					{hostOnly('containers')}
+					{hostOnly('containers') && (
+						<div className="glass group">
+							<Row icon="category" label="LXC containers" expanded={containersOpen} onClick={() => (haptic(6), setContainersOpen((open) => !open))} />
+						</div>
+					)}
+					{containersOpen && hostOnly('containers')}
 				</>
 			) : current === 'apps' ? (
 				<>
