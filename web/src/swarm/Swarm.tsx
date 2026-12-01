@@ -755,6 +755,20 @@ export function ComputerMachinePage({
 			terminal={{enabled: !offline && may(a, 'terminal'), onOpen: () => onTerminal()}}
 			desktop={{enabled: !offline && may(a, 'desktop') && desk?.ok !== false, onOpen: onDesktop}}
 			pin={<PinButton pin={{kind: 'machine', id: a.id, computer: ''}} name={a.name} />}
+			stats={
+				<>
+					{a.online && m && <LiveStats metrics={m} temp={typeof m.temp === 'number' ? m.temp : null} posture={a.info?.posture} machineName={a.name} />}
+					<MachineSeen online={a.online} uptime={m?.uptime} lastSeen={a.lastSeen} />
+					{a.online && m && (extraDisks(m.disks).length > 0 || (m.net && (m.net.rx != null || m.net.tx != null))) && (
+						<div className="glass group machine-extra">
+							{extraDisks(m.disks).map((d) => (
+								<Row key={d.mount} icon="disk" color="#f0a020" label={d.mount} sub={`${bytes(d.used)} of ${bytes(d.total)}`} trailing={<b>{pct(d)}%</b>} />
+							))}
+							{m.net && (m.net.rx != null || m.net.tx != null) && <Row icon="network" color="#3b82f6" label="Network" trailing={<b>↓ {bytes(m.net.rx ?? 0)}/s · ↑ {bytes(m.net.tx ?? 0)}/s</b>} />}
+						</div>
+					)}
+				</>
+			}
 			onBack={onBack}
 		>
 			{current === 'summary' ? (
@@ -763,16 +777,7 @@ export function ComputerMachinePage({
 				) : (
 				<>
 					<DesktopHelp a={a} onTerminal={onTerminal} />
-					<Readings
-						status={null}
-						live={
-							<>
-								{a.online && m && <LiveStats metrics={m} temp={typeof m.temp === 'number' ? m.temp : null} posture={a.info?.posture} machineName={a.name} />}
-								<MachineSeen online={a.online} uptime={m?.uptime} lastSeen={a.lastSeen} />
-							</>
-						}
-						charts={a.online ? <HistorySparklines agentId={a.id} /> : undefined}
-					/>
+					<Readings status={null} charts={a.online ? <HistorySparklines agentId={a.id} /> : undefined} />
 					{wake?.enabled && (
 						<button
 							type="button"
@@ -788,14 +793,6 @@ export function ComputerMachinePage({
 						</button>
 					)}
 					{wake && !wake.enabled && wake.why ? <p className="quiet">{wake.why}</p> : null}
-					{a.online && m && (extraDisks(m.disks).length > 0 || (m.net && (m.net.rx != null || m.net.tx != null))) && (
-						<div className="glass group machine-extra">
-							{extraDisks(m.disks).map((d) => (
-								<Row key={d.mount} icon="disk" color="#f0a020" label={d.mount} sub={`${bytes(d.used)} of ${bytes(d.total)}`} trailing={<b>{pct(d)}%</b>} />
-							))}
-							{m.net && (m.net.rx != null || m.net.tx != null) && <Row icon="network" color="#3b82f6" label="Network" trailing={<b>↓ {bytes(m.net.rx ?? 0)}/s · ↑ {bytes(m.net.tx ?? 0)}/s</b>} />}
-						</div>
-					)}
 					{hostOnly('services')}
 					{hostOnly('machines')}
 					{hostOnly('containers') && (

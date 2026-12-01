@@ -14,7 +14,6 @@ import {BackupsSection} from '../machines/page/BackupsSection'
 import {FilesSection} from '../machines/page/FilesSection'
 import {MachinePage} from '../machines/page/MachinePage'
 import {NetworkSection} from '../machines/page/NetworkSection'
-import {Readings} from '../machines/page/Readings'
 import {OptionsSection} from '../machines/page/OptionsSection'
 import {SnapshotsSection} from '../machines/page/SnapshotsSection'
 import {autostartHint} from '../machines/page/sections'
@@ -394,7 +393,6 @@ export function ContainerDetail({c, all, onBack, onOpen, page = false, headerBac
 						onTab={setTab}
 						tabs={[
 							{id: 'summary', label: 'Summary', body: (<div className="ct-col" style={{display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12, minWidth: 0}}>
-								<Readings status={null} live={<Graphs c={c} />} />
 					<Resources key={`${c.cpus}-${c.memory}-${c.disk}-${c.cpuAllowance}-${c.cpuPriority}-${c.swap}`} c={c} busy={busy} run={run} />
 							</div>)},
 							{id: 'network', label: 'Network', body: (
@@ -591,6 +589,7 @@ export function ContainerDetail({c, all, onBack, onOpen, page = false, headerBac
 				onPower={onContainerPower}
 				terminal={{enabled: c.status === 'running', onOpen: () => (agent?.online && agentMay(agent, 'terminal') ? setAgentTerm('') : setTerm('console'))}}
 				pin={<PinButton pin={pin} name={c.name} />}
+				stats={c.status === 'running' ? <Graphs c={c} /> : undefined}
 				onBack={headerBack ? onBack : undefined}
 			>
 				{frame}

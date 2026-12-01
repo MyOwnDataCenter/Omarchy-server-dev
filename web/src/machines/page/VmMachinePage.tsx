@@ -18,7 +18,6 @@ import {CloudInitPanel, HardwarePanel, HistoryPanel, MonitorPanel, PendingBanner
 import {BackupsSection} from './BackupsSection'
 import {FilesSection} from './FilesSection'
 import {NetworkSection} from './NetworkSection'
-import {Readings} from './Readings'
 import {OptionsSection} from './OptionsSection'
 import {autostartHint, snapshotFootnote} from './sections'
 import {SnapshotsSection} from './SnapshotsSection'
@@ -92,18 +91,12 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack}: {machine
 			</Suspense>
 		)
 	}
-	const panel = (id: FeatureId, gauges?: ReactNode) => {
+	const panel = (id: FeatureId) => {
 		if (!d) {
-			if (id === 'summary')
-				return (
-					<>
-						<Readings status={null} live={gauges} />
-						<div className="skeleton" style={{height: 160, borderRadius: 20}} />
-					</>
-				)
+			if (id === 'summary') return <div className="skeleton" style={{height: 160, borderRadius: 20}} />
 			return <div className="skeleton" style={{height: 160, borderRadius: 20}} />
 		}
-		if (id === 'summary') return <SummaryPanel d={d} live={gauges} />
+		if (id === 'summary') return <SummaryPanel d={d} />
 		if (id === 'hardware') return <HardwarePanel d={d} />
 		if (id === 'cloudinit') return <CloudInitPanel d={d} />
 		if (id === 'options')
@@ -146,43 +139,43 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack}: {machine
 		return null
 	}
 	return (
-		<MachinePage
-			kind="vm"
-			name={m.name}
-			status={status}
-			caps={caps}
-			powerState={busy ? 'busy' : vmPowerState(m.state)}
-			section={section}
-			onSection={setSection}
-			onPower={onPower}
-			terminal={{
-				enabled: !!(live && agent && agentMay(agent, 'terminal')),
-				onOpen: () => agent && setGuestTerm({id: agent.id, name: m.name}),
-			}}
-			desktop={{enabled: m.state === 'running', onOpen: onConsole}}
-			pin={<PinButton pin={{kind: 'vm', id: m.id, computer: SERVER_FLEET_ID}} name={m.name} />}
-			onBack={onBack}
-		>
-			<MoveGuestSheet open={moving} onClose={() => setMoving(false)} kind="vm" id={m.id} name={m.name} currentHostId={m.hostId || 'server'} />
-			{m.errorMessage && (
-				<div className="error" role="alert">
-					<Icon name="alert" size={18} />
-					{/^\[[\w-]+\]$/.test(m.errorMessage) ? m.errorMessage.slice(1, -1).replace(/-/g, ' ') : m.errorMessage}
-				</div>
-			)}
-			<GuestLive
-				inlineLead
-				machine={m}
-				onOpenDesktop={onConsole}
-				onOpenStorage={openStorage}
-				onBackups={() => setSection('backups')}
-				onOpenTerminal={(next, input) => setGuestTerm({id: next.id, name: next.name, input})}
-				onOpenStore={() => (onClose(), openStore({id: m.id, kind: 'guest', name: m.name}))}
-				tabs={(sections) => (
-					<>
-						{sections.lead}
-						{section === 'summary' && panel('summary', sections.live)}
-						{section === 'files' && (
+		<GuestLive
+			inlineLead
+			machine={m}
+			onOpenDesktop={onConsole}
+			onOpenStorage={openStorage}
+			onBackups={() => setSection('backups')}
+			onOpenTerminal={(next, input) => setGuestTerm({id: next.id, name: next.name, input})}
+			onOpenStore={() => (onClose(), openStore({id: m.id, kind: 'guest', name: m.name}))}
+			tabs={(sections) => (
+				<MachinePage
+					kind="vm"
+					name={m.name}
+					status={status}
+					caps={caps}
+					powerState={busy ? 'busy' : vmPowerState(m.state)}
+					section={section}
+					onSection={setSection}
+					onPower={onPower}
+					terminal={{
+						enabled: !!(live && agent && agentMay(agent, 'terminal')),
+						onOpen: () => agent && setGuestTerm({id: agent.id, name: m.name}),
+					}}
+					desktop={{enabled: m.state === 'running', onOpen: onConsole}}
+					pin={<PinButton pin={{kind: 'vm', id: m.id, computer: SERVER_FLEET_ID}} name={m.name} />}
+					stats={sections.live}
+					onBack={onBack}
+				>
+					<MoveGuestSheet open={moving} onClose={() => setMoving(false)} kind="vm" id={m.id} name={m.name} currentHostId={m.hostId || 'server'} />
+					{m.errorMessage && (
+						<div className="error" role="alert">
+							<Icon name="alert" size={18} />
+							{/^\[[\w-]+\]$/.test(m.errorMessage) ? m.errorMessage.slice(1, -1).replace(/-/g, ' ') : m.errorMessage}
+						</div>
+					)}
+					{sections.lead}
+					{section === 'summary' && panel('summary')}
+					{section === 'files' && (
 							<FilesSection
 								name={m.name}
 								stopped={m.state !== 'running'}
@@ -195,10 +188,9 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack}: {machine
 						{section === 'backups' && (d ? <VmBackups d={d} folderBackups={sections.folderBackups} /> : sections.backups)}
 						{section === 'manage' && sections.manage}
 						{section !== 'summary' && section !== 'files' && section !== 'apps' && section !== 'storage' && section !== 'backups' && section !== 'manage' && panel(section)}
-					</>
-				)}
-			/>
-		</MachinePage>
+				</MachinePage>
+			)}
+		/>
 	)
 }
 
