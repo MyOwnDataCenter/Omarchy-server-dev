@@ -32,7 +32,7 @@ function startFirstError(e: unknown) {
  * Terminal is the connector shell. Desktop is the virtual machine's screen.
  * Files and gauges use the guest's connector when it is installed.
  */
-export type GuestSections = {lead?: ReactNode; files?: ReactNode; apps?: ReactNode; storage?: ReactNode; backups?: ReactNode; manage?: ReactNode}
+export type GuestSections = {lead?: ReactNode; files?: ReactNode; apps?: ReactNode; storage?: ReactNode; backups?: ReactNode; folderBackups?: ReactNode; manage?: ReactNode}
 
 export function GuestLive({machine, onOpenStore, onOpenDesktop, onOpenStorage, onBackups, onOpenTerminal, pin, tabs, inlineLead = false}: {machine: Machine; onOpenStore?: () => void; onOpenDesktop?: () => void; onOpenStorage: (target: {agentId: string; name: string}) => void; onBackups?: () => void; onOpenTerminal?: (agent: {id: string; name: string}, input?: string) => void; pin?: ReactNode; tabs: (sections: GuestSections) => ReactNode; inlineLead?: boolean}) {
 	const swarm = useSwarm()
@@ -151,6 +151,10 @@ export function GuestLive({machine, onOpenStore, onOpenDesktop, onOpenStorage, o
 			)}
 		</>
 	)
+	const folderBackupRow =
+		agent && agentMay(agent, 'backup') ? (
+			<Row icon="history" color="var(--green)" label="Folder backups" sub="Folders on this virtual machine, on a schedule" onClick={() => (haptic(8), setFolderBackups(true))} />
+		) : null
 	const sections: GuestSections = {
 		lead: inlineLead ? lead : undefined,
 		files:
@@ -159,17 +163,16 @@ export function GuestLive({machine, onOpenStore, onOpenDesktop, onOpenStorage, o
 					<MachineFiles scope={{kind: 'computer', id: agent.id, name: machine.name}} windowId={`guest:${machine.id}`} />
 				</Suspense>
 			) : undefined,
-		apps: live ? (
-			<Row icon="store" color="var(--accent)" label="App Store" sub={`Installs on ${machine.name}`} onClick={() => (haptic(6), onOpenStore ? onOpenStore() : openStore({id: machine.id, kind: 'guest', name: machine.name}))} />
-		) : undefined,
+		apps: <Row icon="store" color="var(--accent)" label="App Store" sub={`Installs on ${machine.name}`} onClick={() => (haptic(6), onOpenStore ? onOpenStore() : openStore({id: machine.id, kind: 'guest', name: machine.name}))} />,
 		storage: <Row icon="disk" color="var(--teal)" label="Storage" sub={storageSub} onClick={() => (haptic(8), canStorage && agent ? onOpenStorage({agentId: agent.id, name: machine.name}) : setStorageNote(true))} />,
 		backups:
-			onBackups || (agent && agentMay(agent, 'backup')) ? (
+			onBackups || folderBackupRow ? (
 				<>
 					{onBackups ? <Row icon="history" color="var(--green)" label="Backups" sub="Back up this virtual machine’s disks" onClick={() => (haptic(8), onBackups())} /> : null}
-					{agent && agentMay(agent, 'backup') ? <Row icon="history" color="var(--green)" label="Folder backups" sub="Folders on this virtual machine, on a schedule" onClick={() => (haptic(8), setFolderBackups(true))} /> : null}
+					{folderBackupRow}
 				</>
 			) : undefined,
+		folderBackups: folderBackupRow ?? undefined,
 		manage: agent ? <ConnectorControls a={agent} onTerminal={openTerminal} /> : undefined,
 	}
 	const sheets = (

@@ -326,7 +326,7 @@ export function ContainerDetail({c, all, onBack, onOpen, page = false}: {c: Cont
 		monitor: false,
 		history: false,
 	}
-	const powerState: MachinePowerState = placeholder || c.job || pill.kind === 'busy' ? 'busy' : c.status === 'running' ? 'running' : c.status === 'frozen' ? 'paused' : c.status === 'stopped' ? 'stopped' : 'busy'
+	const powerState: MachinePowerState = placeholder || c.job || pill.kind === 'busy' ? 'busy' : c.status === 'running' ? 'running' : c.status === 'frozen' ? 'paused' : 'stopped'
 	const featureSection = (tab === 'backup' ? 'backups' : tab) as FeatureId
 	const onContainerPower = (id: PowerActionId) => {
 		if (id === 'start' || id === 'resume') run('containers.start', c.status === 'frozen' ? `${c.name} is running` : `${c.name} is starting`)
@@ -675,6 +675,7 @@ export function ContainerDetail({c, all, onBack, onOpen, page = false}: {c: Cont
 				onPower={onContainerPower}
 				terminal={{enabled: c.status === 'running', onOpen: () => (agent?.online && agentMay(agent, 'terminal') ? setAgentTerm('') : setTerm('console'))}}
 				pin={<PinButton pin={pin} name={c.name} />}
+				onBack={onBack}
 			>
 				{frame}
 			</MachinePage>

@@ -48,7 +48,7 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack, bare}: {m
 	const busy = status.kind === 'busy' || power.pending
 	const caps: MachineCaps = {
 		files: !!(live && agent && agentMay(agent, 'files')),
-		apps: live,
+		apps: true,
 		storage: true,
 		network: true,
 		devices: true,
@@ -159,7 +159,15 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack, bare}: {m
 						{section === 'files' && sections.files}
 						{section === 'apps' && sections.apps}
 						{section === 'storage' && sections.storage}
-						{section === 'backups' && (d ? <BackupsPanel d={d} /> : sections.backups)}
+						{section === 'backups' &&
+							(d ? (
+								<>
+									<BackupsPanel d={d} />
+									{sections.folderBackups}
+								</>
+							) : (
+								sections.backups
+							))}
 						{section === 'manage' && sections.manage}
 						{section !== 'summary' && section !== 'files' && section !== 'apps' && section !== 'storage' && section !== 'backups' && section !== 'manage' && panel(section)}
 						{section === 'options' && (
