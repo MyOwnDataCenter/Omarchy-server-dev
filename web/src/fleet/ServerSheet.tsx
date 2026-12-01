@@ -4,26 +4,27 @@ import {useQuery} from '@tanstack/react-query'
 import {query, type Machine, type UserApp} from '../api'
 import {useAction} from '../data'
 import {Icon} from '../icons'
-import {MachineActions} from './machineActions'
-import {MachineShell, MachineTabs} from './MachineTabs'
 import {PinButton} from './PinButton'
 import {ServerRings, useServerGaugeMetrics} from './serverGauges'
 import {SheetGroup} from './sheetGroup'
 import {themeAction} from '../theme/themeAction'
 import {ThemePicker} from '../theme/ThemePicker'
-import {Row, SheetHeader, StatusPill, haptic} from '../ui'
+import {Row, haptic, useConfirm, useToast} from '../ui'
 import {MachineSeen} from './MachineSeen'
 import {openStore} from './openStore'
 import {MachineApps} from './MachineApps'
 import {SERVER_FLEET_ID} from './list'
+import {reachLabel} from './machineManagerLogic'
 import {StoragePage, StoragePanel} from '../screens/Storage'
 import {useNode} from '../machines/api'
-import {DetailFrame, type DetailSection} from '../machines/detailFrame'
 import {BackupsPage} from '../backups'
 import {ServerLogs, ServerNetwork} from '../screens/machineHost'
 import {ContainersPanel} from '../containers/Containers'
 import {ClipBook} from '../clips/ClipBook'
 import {serverHere} from '../clips/view'
+import {serverPower} from '../power'
+import {MachinePage} from '../machines/page/MachinePage'
+import {featuresFor, type FeatureId, type MachineCaps, type PowerActionId} from '../machines/page/features'
 
 const MachineFiles = lazy(() => import('../screens/Files').then((m) => ({default: m.Files})))
 
@@ -37,6 +38,7 @@ export function ServerSheet({
 	onOpenVm,
 	onCreateVm,
 	onOpenApp,
+	onBack,
 	bare,
 	layout = 'page',
 }: {
@@ -49,9 +51,10 @@ export function ServerSheet({
 	onOpenVm: (id: string) => void
 	onCreateVm: () => void
 	onOpenApp?: (app: UserApp) => void
+	onBack?: () => void
 	/** Desktop Machines window: the page sits in the split, not over the screen. */
 	bare?: boolean
-	/** Compact Machines: the same header and side list as a virtual machine. */
+	/** Compact Machines starts on Summary. The phone starts on Files. Both use the same page. */
 	layout?: 'page' | 'nav'
 }) {
 	const node = useNode()
@@ -63,11 +66,37 @@ export function ServerSheet({
 	})
 	const installed = themes.data?.installed ?? []
 	const action = useAction()
+	const confirm = useConfirm()
+	const toast = useToast()
 	const currentTheme = installed.find((t) => t.current)?.name ?? ''
-	const [tab, setTab] = useState(layout === 'nav' ? 'summary' : 'files')
+	const [tab, setTab] = useState<FeatureId>(layout === 'nav' ? 'summary' : 'files')
 	const [more, setMore] = useState<'storage' | 'backups' | null>(null)
+	const online = !node.isError
+	const caps: MachineCaps = {
+		files: true,
+		apps: true,
+		storage: owner,
+		network: owner,
+		devices: false,
+		clips: true,
+		snapshots: false,
+		backups: owner,
+		config: false,
+		manage: owner,
+		hardware: false,
+		cloudinit: false,
+		monitor: false,
+		history: false,
+	}
+	const visible = featuresFor('server', caps)
+	const current = visible.includes(tab) ? tab : 'summary'
+	const onPower = (id: PowerActionId) => {
+		if (id === 'restart') void serverPower('restart', confirm, toast)
+		else if (id === 'shutdown') void serverPower('shutdown', confirm, toast)
+	}
 	if (more === 'storage') return <StoragePanel bare={bare} target="host" onClose={() => setMore(null)} />
 	if (more === 'backups') return <BackupsPage onBack={() => setMore(null)} />
+	const n = node.data
 	const tabs = [
 		{
 			id: 'files',
@@ -138,93 +167,56 @@ export function ServerSheet({
 				]
 			: []),
 	]
-	if (layout === 'nav') {
-		const n = node.data
-		const sections: DetailSection[] = [
-			{id: 'summary', label: 'Summary', icon: 'activity'},
-			{id: 'files', label: 'Files', icon: 'folder'},
-			{id: 'clips', label: 'Clip book', icon: 'clipboard'},
-			{id: 'apps', label: 'Apps', icon: 'store'},
-			...(owner
-				? [
-						{id: 'storage', label: 'Storage', icon: 'disk' as const},
-						{id: 'backups', label: 'Backups', icon: 'save' as const},
-					]
-				: []),
-			{id: 'machines', label: 'Virtual machines', icon: 'machine'},
-			...(owner ? [{id: 'containers', label: 'LXC containers', icon: 'category' as const}] : []),
-			...(owner
-				? [
-						{id: 'network', label: 'Network', icon: 'networking' as const},
-						{id: 'logs', label: 'Logs', icon: 'logs' as const},
-						{id: 'manage', label: 'Manage', icon: 'settings' as const},
-					]
-				: []),
-		]
-		const current = sections.some((item) => item.id === tab) ? tab : 'summary'
-		return (
-			<DetailFrame
-				name={name}
-				facts={n?.hostname ? [{label: 'Hostname', value: n.hostname}] : []}
-				icon="server"
-				iconBg="linear-gradient(140deg,#2b2b2b,#0b0b0b)"
-				status={<StatusPill kind={node.isError ? 'stopped' : 'running'} label={node.isError ? 'Offline' : 'Online'} />}
-				navLabel={`${name} sections`}
-				sections={sections}
-				section={current}
-				onSection={setTab}
-				store={
-					<button type="button" className="btn small" title={`Installs on ${name}`} onClick={() => (haptic(6), openStore({id: SERVER_FLEET_ID, kind: 'server', name}))}>
+	const hostOnly = (id: string) => tabs.find((item) => item.id === id)?.body
+	return (
+		<MachinePage
+			kind="server"
+			name={name}
+			status={reachLabel('server', online)}
+			caps={caps}
+			powerState={online ? 'running' : 'stopped'}
+			section={current}
+			onSection={setTab}
+			onPower={onPower}
+			terminal={{enabled: !!onTerminal, onOpen: () => onTerminal?.()}}
+			desktop={owner ? {enabled: true, onOpen: onDesktop} : undefined}
+			pin={<PinButton pin={{kind: 'machine', id: SERVER_FLEET_ID, computer: ''}} name={name} />}
+			onBack={onBack}
+		>
+			{current === 'summary' ? (
+				<>
+					{n?.performanceWarning && (
+						<div className="error" role="alert">
+							<Icon name="alert" size={18} />
+							{n.performanceWarning}
+						</div>
+					)}
+					<ServerRings name={name} />
+					<MachineSeen online={online} uptime={uptime} />
+					<SheetGroup title="Status">
+						<Row icon="cpu" color="var(--accent)" label="CPU" sub={n ? `${n.threads} × ${n.cpuModel}` : '–'} />
+						<Row icon="activity" color="var(--accent)" label="Load average" trailing={n ? <b>{n.loadAverage.map((x) => x.toFixed(2)).join(', ')}</b> : undefined} />
+						<Row icon="machine" color="#8e8e93" label="Virtualization" sub={n ? `${n.kvmAvailable ? 'KVM' : 'Software only (slow)'} · libvirt ${n.libvirtVersion ?? '?'} · QEMU ${n.qemuVersion ?? '?'}` : '–'} />
+						<Row icon="machine" color="var(--accent)" label="Machines" trailing={n ? <b>{`${n.counts.running} of ${n.counts.total} online`}</b> : undefined} />
+					</SheetGroup>
+					{hostOnly('machines')}
+					{hostOnly('containers')}
+					{hostOnly('logs')}
+				</>
+			) : current === 'storage' ? (
+				<StoragePage target="host" />
+			) : current === 'backups' ? (
+				<BackupsPage />
+			) : current === 'apps' ? (
+				<>
+					<button type="button" className="btn small" title={`Installs on ${name}`} onClick={() => (haptic(6), onClose(), openStore({id: SERVER_FLEET_ID, kind: 'server', name}))}>
 						<Icon name="store" size={14} /> App Store
 					</button>
-				}
-			>
-				{current === 'summary' ? (
-					<>
-						<MachineActions terminal={!!onTerminal} desktop={owner} onTerminal={() => onTerminal?.()} onDesktop={onDesktop} pin={<PinButton pin={{kind: 'machine', id: SERVER_FLEET_ID, computer: ''}} name={name} />} />
-						{n?.performanceWarning && (
-							<div className="error" role="alert">
-								<Icon name="alert" size={18} />
-								{n.performanceWarning}
-							</div>
-						)}
-						<ServerRings name={name} />
-						<MachineSeen online={!node.isError} uptime={uptime} />
-						<SheetGroup title="Status">
-							<Row icon="cpu" color="var(--accent)" label="CPU" sub={n ? `${n.threads} × ${n.cpuModel}` : '–'} />
-							<Row icon="activity" color="var(--accent)" label="Load average" trailing={n ? <b>{n.loadAverage.map((x) => x.toFixed(2)).join(', ')}</b> : undefined} />
-							<Row icon="machine" color="#8e8e93" label="Virtualization" sub={n ? `${n.kvmAvailable ? 'KVM' : 'Software only (slow)'} · libvirt ${n.libvirtVersion ?? '?'} · QEMU ${n.qemuVersion ?? '?'}` : '–'} />
-							<Row icon="machine" color="var(--accent)" label="Machines" trailing={n ? <b>{`${n.counts.running} of ${n.counts.total} online`}</b> : undefined} />
-						</SheetGroup>
-					</>
-				) : current === 'storage' ? (
-					<StoragePage target="host" />
-				) : current === 'backups' ? (
-					<BackupsPage />
-				) : current === 'apps' ? (
 					<MachineApps computerId={SERVER_FLEET_ID} name={name} onOpenApp={onOpenApp} />
-				) : (
-					tabs.find((item) => item.id === current)?.body
-				)}
-			</DetailFrame>
-		)
-	}
-	return (
-		<MachineShell bare={bare} label={name} onClose={onClose}>
-			<SheetHeader
-				icon={
-					<span className="vm-os" style={{width: 64, height: 64, borderRadius: 19, background: 'linear-gradient(140deg,#2b2b2b,#0b0b0b)'}}>
-						<Icon name="server" size={32} />
-					</span>
-				}
-				title={name}
-				subtitle="Computer · entrypoint · online"
-				onClose={onClose}
-			/>
-			<MachineActions terminal={!!onTerminal} desktop={owner} onTerminal={() => onTerminal?.()} onDesktop={onDesktop} pin={<PinButton pin={{kind: 'machine', id: SERVER_FLEET_ID, computer: ''}} name={name} />} />
-			<ServerRings name={name} />
-			<MachineSeen online={!node.isError} uptime={uptime} />
-			<MachineTabs label={`${name} sections`} tabs={tabs} tab={tab} onTab={setTab} />
-		</MachineShell>
+				</>
+			) : (
+				tabs.find((item) => item.id === current)?.body
+			)}
+		</MachinePage>
 	)
 }

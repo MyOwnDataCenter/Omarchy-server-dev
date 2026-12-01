@@ -6,6 +6,7 @@ import {queryProblem, useBrowserOnline} from '../connection'
 import {useDesktop} from '../desktop/Desktop'
 import {useBootstrap, useMachines, useUser} from '../data'
 import {isOwner} from '../isOwner'
+import {ComputerMachinePage} from '../machines/page/ComputerMachinePage'
 import {DesktopShell} from '../machines/page/DesktopShell'
 import type {FeatureId} from '../machines/page/features'
 import {PhoneStack} from '../machines/page/PhoneStack'
@@ -207,6 +208,7 @@ export function Machines({onOpenApp, onTerminal, windowId, prefs, setPrefs}: {on
 	const containerRows = containersQ.data ?? []
 	const serverName = boot.server?.device || 'This server'
 	const agents = swarm.data ?? []
+	const computer = agents.find((a) => a.id === computerId && !isGuestAgent(a) && !isContainerAgent(a)) ?? null
 	const members = useMemo(
 		() =>
 			fleetList({
@@ -336,10 +338,24 @@ export function Machines({onOpenApp, onTerminal, windowId, prefs, setPrefs}: {on
 							<ContainerDetail page c={selectedContainer} all={containerRows} onBack={() => setContainerId(null)} onOpen={(name) => setContainerId(name)} />
 						</PhoneStack>
 					)}
+					{computer && (
+						<PhoneStack onBack={() => setComputerId(null)} label={computer.name}>
+							<ComputerMachinePage
+								a={computer}
+								selectedId={computerId}
+								bare={false}
+								vms={hostedVms(list, computer.id)}
+								onCreateVm={() => setCreateHost({id: computer.id, name: computer.name})}
+								onOpenVm={(id) => openMember('guest', id)}
+								onOpenApp={onOpenApp}
+								onClose={() => setComputerId(null)}
+							/>
+						</PhoneStack>
+					)}
 					<LocalSwarm
 						bare={false}
 						hideList
-						selectedId={computerId}
+						selectedId={null}
 						onSelect={(id) => (id ? openMember('computer', id) : setComputerId(null))}
 						adding={adding}
 						onAdding={setAdding}
@@ -349,18 +365,20 @@ export function Machines({onOpenApp, onTerminal, windowId, prefs, setPrefs}: {on
 						onOpenApp={onOpenApp}
 					/>
 					{serverOpen && (
-						<ServerSheet
-							bare={false}
-							name={serverName}
-							owner={owner}
-							vms={hostedVms(list, SERVER_FLEET_ID)}
-							onClose={() => setServerOpen(false)}
-							onDesktop={openDesktop}
-							onTerminal={openServerTerminal}
-							onOpenVm={(id) => openMember('guest', id)}
-							onCreateVm={() => setCreateHost({id: SERVER_FLEET_ID, name: serverName})}
-							onOpenApp={onOpenApp}
-						/>
+						<PhoneStack onBack={() => setServerOpen(false)} label={serverName}>
+							<ServerSheet
+								bare={false}
+								name={serverName}
+								owner={owner}
+								vms={hostedVms(list, SERVER_FLEET_ID)}
+								onClose={() => setServerOpen(false)}
+								onDesktop={openDesktop}
+								onTerminal={openServerTerminal}
+								onOpenVm={(id) => openMember('guest', id)}
+								onCreateVm={() => setCreateHost({id: SERVER_FLEET_ID, name: serverName})}
+								onOpenApp={onOpenApp}
+							/>
+						</PhoneStack>
 					)}
 				</>
 			)
@@ -378,10 +396,25 @@ export function Machines({onOpenApp, onTerminal, windowId, prefs, setPrefs}: {on
 							<ContainerDetail page c={selectedContainer} all={containerRows} onBack={() => setContainerId(null)} onOpen={(name) => setContainerId(name)} />
 						</DesktopShell>
 					)}
+					{computer && (
+						<DesktopShell mode={mode} onMode={changeMode} onOpen={openFeature}>
+							<ComputerMachinePage
+								a={computer}
+								selectedId={computerId}
+								bare
+								vms={hostedVms(list, computer.id)}
+								onCreateVm={() => setCreateHost({id: computer.id, name: computer.name})}
+								onOpenVm={(id) => openMember('guest', id)}
+								onOpenApp={onOpenApp}
+								onClose={() => setComputerId(null)}
+								onBack={() => setComputerId(null)}
+							/>
+						</DesktopShell>
+					)}
 					<LocalSwarm
 						bare
 						hideList
-						selectedId={computerId}
+						selectedId={null}
 						onSelect={(id) => (id ? openMember('computer', id) : setComputerId(null))}
 						adding={adding}
 						onAdding={setAdding}
@@ -391,18 +424,21 @@ export function Machines({onOpenApp, onTerminal, windowId, prefs, setPrefs}: {on
 						onOpenApp={onOpenApp}
 					/>
 					{serverOpen && (
-						<ServerSheet
-							bare
-							name={serverName}
-							owner={owner}
-							vms={hostedVms(list, SERVER_FLEET_ID)}
-							onClose={() => setServerOpen(false)}
-							onDesktop={openDesktop}
-							onTerminal={openServerTerminal}
-							onOpenVm={(id) => openMember('guest', id)}
-							onCreateVm={() => setCreateHost({id: SERVER_FLEET_ID, name: serverName})}
-							onOpenApp={onOpenApp}
-						/>
+						<DesktopShell mode={mode} onMode={changeMode} onOpen={openFeature}>
+							<ServerSheet
+								bare
+								name={serverName}
+								owner={owner}
+								vms={hostedVms(list, SERVER_FLEET_ID)}
+								onClose={() => setServerOpen(false)}
+								onDesktop={openDesktop}
+								onTerminal={openServerTerminal}
+								onOpenVm={(id) => openMember('guest', id)}
+								onCreateVm={() => setCreateHost({id: SERVER_FLEET_ID, name: serverName})}
+								onOpenApp={onOpenApp}
+								onBack={() => setServerOpen(false)}
+							/>
+						</DesktopShell>
 					)}
 				</>
 			)
@@ -467,23 +503,21 @@ export function Machines({onOpenApp, onTerminal, windowId, prefs, setPrefs}: {on
 						list={manager(true)}
 						detail={
 							<>
-								{computerId ? (
-									<LocalSwarm
-										hideList
-										onlyId={computerId}
-										selectedId={computerId}
-										layout="nav"
-										onSelect={(id) => {
-											if (!id) setComputerId(null)
-										}}
-										bare
-										adding={adding}
-										onAdding={setAdding}
-										vms={hostedVms(list, computerId)}
-										onCreateVm={setCreateHost}
-										onOpenVm={(id) => openMember('guest', id)}
-										onOpenApp={onOpenApp}
-									/>
+								{computer ? (
+									<DesktopShell mode={mode} onMode={changeMode} onOpen={openFeature}>
+										<ComputerMachinePage
+											a={computer}
+											selectedId={computerId}
+											layout="nav"
+											bare
+											vms={hostedVms(list, computer.id)}
+											onCreateVm={() => setCreateHost({id: computer.id, name: computer.name})}
+											onOpenVm={(id) => openMember('guest', id)}
+											onOpenApp={onOpenApp}
+											onClose={() => setComputerId(null)}
+											onBack={() => setComputerId(null)}
+										/>
+									</DesktopShell>
 								) : selected ? (
 									<DesktopShell mode={mode} onMode={changeMode} onOpen={openFeature}>
 										<VmMachinePage
@@ -511,19 +545,21 @@ export function Machines({onOpenApp, onTerminal, windowId, prefs, setPrefs}: {on
 										/>
 									</DesktopShell>
 								) : (
-									<ServerSheet
-										layout="nav"
-										bare
-										name={serverName}
-										owner={owner}
-										vms={hostedVms(list, SERVER_FLEET_ID)}
-										onClose={() => setServerOpen(false)}
-										onDesktop={openDesktop}
-										onTerminal={() => desk?.openTerminal()}
-										onOpenVm={(id) => openMember('guest', id)}
-										onCreateVm={() => setCreateHost({id: SERVER_FLEET_ID, name: serverName})}
-										onOpenApp={onOpenApp}
-									/>
+									<DesktopShell mode={mode} onMode={changeMode} onOpen={openFeature}>
+										<ServerSheet
+											layout="nav"
+											bare
+											name={serverName}
+											owner={owner}
+											vms={hostedVms(list, SERVER_FLEET_ID)}
+											onClose={() => setServerOpen(false)}
+											onDesktop={openDesktop}
+											onTerminal={() => desk?.openTerminal()}
+											onOpenVm={(id) => openMember('guest', id)}
+											onCreateVm={() => setCreateHost({id: SERVER_FLEET_ID, name: serverName})}
+											onOpenApp={onOpenApp}
+										/>
+									</DesktopShell>
 								)}
 								{adding && !computerId && (
 									<LocalSwarm hideList bare adding={adding} onAdding={setAdding} selectedId={null} vms={list} onCreateVm={setCreateHost} onOpenVm={(id) => openMember('guest', id)} />
