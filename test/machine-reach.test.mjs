@@ -24,3 +24,15 @@ test('the live virtual-machine page and the container page render NetworkSection
 	assert.match(container, /containers\.addPort/)
 	assert.match(container, /containers\.removePort/)
 })
+
+test('a joined computer does not gain a Network tab from remembered MAC addresses', () => {
+	const computer = readFileSync(new URL('../web/src/swarm/Swarm.tsx', import.meta.url), 'utf8')
+	const pageAt = computer.indexOf('export function ComputerMachinePage')
+	const page = computer.slice(pageAt, computer.indexOf('export function AgentPlugins'))
+	assert.equal(page.includes('NetworkSection'), false)
+	assert.match(page, /network: false/)
+	assert.equal(page.includes('computerAddresses'), false)
+	assert.equal(page.includes('a.macs'), false)
+	assert.equal(page.includes('info?.macs'), false)
+	assert.equal(page.includes('listeningPorts'), false)
+})
