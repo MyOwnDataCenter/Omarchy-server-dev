@@ -5,9 +5,12 @@ import {createContext, useCallback, useContext, useMemo, type ReactNode} from 'r
 import type {FeatureId} from './features'
 import {haptic} from '../../ui'
 
+/** A feature tab, or Services, which stays on Summary and is not its own tab. */
+export type DrillId = FeatureId | 'services'
+
 type DesktopShellApi = {
 	mode: 'window' | 'flat'
-	go: (featureId: FeatureId) => void
+	go: (id: DrillId) => void
 }
 
 const DesktopShellContext = createContext<DesktopShellApi | null>(null)
@@ -16,10 +19,10 @@ export function useDesktopShell(): DesktopShellApi | null {
 	return useContext(DesktopShellContext)
 }
 
-export function DesktopShell({mode, onMode, onOpen, children}: {mode: 'window' | 'flat'; onMode: (mode: 'window' | 'flat') => void; onOpen?: (featureId: FeatureId) => void; children: ReactNode}) {
+export function DesktopShell({mode, onMode, onOpen, children}: {mode: 'window' | 'flat'; onMode: (mode: 'window' | 'flat') => void; onOpen?: (id: DrillId) => void; children: ReactNode}) {
 	const go = useCallback(
-		(featureId: FeatureId) => {
-			if (mode === 'window' && onOpen) onOpen(featureId)
+		(id: DrillId) => {
+			if (mode === 'window' && onOpen) onOpen(id)
 		},
 		[mode, onOpen],
 	)

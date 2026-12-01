@@ -175,7 +175,7 @@ function Backups({c, busy, all, folderBackups}: {c: Container; busy: boolean; al
 	)
 }
 
-export function ContainerDetail({c, all, onBack, onOpen, page = false}: {c: Container; all: Container[]; onBack: () => void; onOpen: (name: string) => void; page?: boolean}) {
+export function ContainerDetail({c, all, onBack, onOpen, page = false, headerBack = true}: {c: Container; all: Container[]; onBack: () => void; onOpen: (name: string) => void; page?: boolean; headerBack?: boolean}) {
 	const action = useContainerAction()
 	const pins = usePins()
 	const confirm = useConfirm()
@@ -269,7 +269,7 @@ export function ContainerDetail({c, all, onBack, onOpen, page = false}: {c: Cont
 		monitor: false,
 		history: false,
 	}
-	const powerState: MachinePowerState = placeholder || c.job || pill.kind === 'busy' ? 'busy' : c.status === 'running' ? 'running' : c.status === 'frozen' ? 'paused' : 'stopped'
+	const powerState: MachinePowerState = busy || placeholder || c.job ? 'busy' : c.status === 'running' ? 'running' : c.status === 'frozen' ? 'paused' : 'stopped'
 	const featureSection = (tab === 'backup' ? 'backups' : tab) as FeatureId
 	const onContainerPower = (id: PowerActionId) => {
 		if (id === 'start' || id === 'resume') run('containers.start', c.status === 'frozen' ? `${c.name} is running` : `${c.name} is starting`)
@@ -328,38 +328,6 @@ export function ContainerDetail({c, all, onBack, onOpen, page = false}: {c: Cont
 				)
 			) : (
 				<>
-					{!page && (
-					<div className="actions mx-power">
-						{c.status !== 'running' ? (
-							<button className="action" disabled={busy} onClick={() => run('containers.start', c.status === 'frozen' ? `${c.name} is running` : `${c.name} is starting`)}>
-								{busy ? <span className="spinner" /> : <Icon name="play" size={22} />}
-								{c.status === 'frozen' ? 'Resume' : 'Start'}
-							</button>
-						) : (
-							<button className="action" disabled={busy} onClick={() => run('containers.pause', `${c.name} is paused`)}>
-								<Icon name="pulse" size={22} />
-								Pause
-							</button>
-						)}
-						<button className="action" disabled={busy || c.status !== 'running'} onClick={() => run('containers.restart', `${c.name} is restarting`)}>
-							<Icon name="restart" size={22} />
-							Restart
-						</button>
-						<button className="action" disabled={busy || c.status !== 'running'} onClick={stop}>
-							<Icon name="power" size={22} />
-							Shut down
-						</button>
-						<button
-							className="action"
-							disabled={busy || c.status !== 'running'}
-							onClick={async () => (await confirm({title: `Force stop ${c.name}?`, body: 'Turns it off straight away, like pulling the plug: unsaved work inside it is lost.', confirm: 'Force stop', danger: true, icon: 'alert'})) && run('containers.forceStop', `${c.name} is off`)}
-						>
-							<Icon name="stop" size={22} />
-							Force stop
-						</button>
-					</div>
-					)}
-
 					{canInstall && (
 						<div className="primary-row">
 							<button type="button" className="btn primary" disabled={busy} onClick={() => setAskUser(true)}>
@@ -420,7 +388,7 @@ export function ContainerDetail({c, all, onBack, onOpen, page = false}: {c: Cont
 						</Sheet>
 					)}
 					<MachineTabs
-						list={!page}
+						list={false}
 						label={`${c.name} sections`}
 						tab={tab}
 						onTab={setTab}
@@ -623,7 +591,7 @@ export function ContainerDetail({c, all, onBack, onOpen, page = false}: {c: Cont
 				onPower={onContainerPower}
 				terminal={{enabled: c.status === 'running', onOpen: () => (agent?.online && agentMay(agent, 'terminal') ? setAgentTerm('') : setTerm('console'))}}
 				pin={<PinButton pin={pin} name={c.name} />}
-				onBack={onBack}
+				onBack={headerBack ? onBack : undefined}
 			>
 				{frame}
 			</MachinePage>

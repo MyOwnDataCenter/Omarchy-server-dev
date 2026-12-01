@@ -1,4 +1,4 @@
-type Payload = {tab?: string; page?: string; pageNonce?: number; rail?: {address?: string; title?: string}; store?: {id?: string; kind?: string; name?: string}}
+type Payload = {tab?: string; page?: string; pageNonce?: number; section?: string; agent?: {id?: string}; rail?: {address?: string; title?: string}; store?: {id?: string; kind?: string; name?: string}}
 type WinLike = {id: string; kind: string; payload?: Payload}
 
 // Whether a desktop window's content is unchanged. A window that is opened again with a new payload
@@ -10,6 +10,8 @@ export function sameWindowContent(a: WinLike, b: WinLike): boolean {
 		a.payload?.tab === b.payload?.tab &&
 		a.payload?.page === b.payload?.page &&
 		a.payload?.pageNonce === b.payload?.pageNonce &&
+		a.payload?.section === b.payload?.section &&
+		a.payload?.agent?.id === b.payload?.agent?.id &&
 		a.payload?.rail?.address === b.payload?.rail?.address &&
 		a.payload?.rail?.title === b.payload?.rail?.title &&
 		a.payload?.store?.id === b.payload?.store?.id &&

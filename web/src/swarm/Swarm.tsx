@@ -34,13 +34,15 @@ import {ThemePicker} from '../theme/ThemePicker'
 import {themeAction} from '../theme/themeAction'
 import {storageRowSub} from './storageHint'
 import {wakeOffer} from './wake'
-import {StoragePage, StoragePanel} from '../screens/Storage'
+import {StoragePage} from '../screens/Storage'
 import {useDesktop} from '../desktop/Desktop'
 import {BackupsSection} from '../machines/page/BackupsSection'
 import {FilesSection} from '../machines/page/FilesSection'
 import {MachinePage} from '../machines/page/MachinePage'
 import {Readings} from '../machines/page/Readings'
 import {featuresFor, type FeatureId, type MachineCaps, type PowerActionId} from '../machines/page/features'
+import {useSectionPlace} from '../machines/page/sectionPlace'
+import {AgentServices} from './AgentServices'
 import {ComputerBackups} from '../backups'
 import {Row, Sheet, SheetHeader, StatChip, StatusPill, Switch, bytes, duration, haptic, useConfirm, useToast} from '../ui'
 
@@ -483,7 +485,6 @@ export function ConnectorControls({a, onTerminal, power = true}: {a: Agent; onTe
 export function ComputerMachinePage({
 	a,
 	onClose,
-	bare,
 	layout = 'page',
 	vms = [],
 	onCreateVm,
@@ -510,8 +511,8 @@ export function ComputerMachinePage({
 	const owner = isOwner(user.data)
 	const [name, setName] = useState(a.name)
 	const [backups, setBackups] = useState(false)
-	const [storage, setStorage] = useState(false)
 	const [services, setServices] = useState(false)
+	const place = useSectionPlace()
 	const [term, setTerm] = useState<{input?: string} | null>(null)
 	const [screenOn, setScreenOn] = useState(false)
 	const [containersOpen, setContainersOpen] = useState(false)
@@ -526,10 +527,13 @@ export function ComputerMachinePage({
 		if (shell) shell.openConsole(`agent-${a.id}`, a.name)
 		else setScreenOn(true)
 	}
+	const openServices = () => {
+		place('services', <AgentServices id={a.id} name={a.name} onClose={() => undefined} chrome="bare" />, () => setServices(true))
+	}
+	const openBackups = () => {
+		place('backups', <ComputerBackups id={a.id} name={a.name} onClose={() => undefined} chrome="bare" />, () => setBackups(true))
+	}
 	if (selectedId && selectedId !== a.id) return null
-	if (storage) return <StoragePanel bare={bare} target={{agentId: a.id, name: a.name}} onClose={() => setStorage(false)} />
-	if (backups) return <ComputerBackups id={a.id} name={a.name} onClose={() => setBackups(false)} />
-	if (services) return <AgentServices a={a} onClose={() => setServices(false)} />
 	if (term) {
 		return (
 			<Suspense fallback={<div className="skeleton" style={{height: 180, borderRadius: 16}} />}>
@@ -579,7 +583,7 @@ export function ComputerMachinePage({
 								color="#6366f1"
 								label="Services"
 								sub={offline ? undefined : may(a, 'services') ? 'User services, failed system units, and containers' : 'Switched off. Turn Services on under Manage.'}
-								onClick={a.online && may(a, 'services') ? () => (haptic(8), setServices(true)) : undefined}
+								onClick={a.online && may(a, 'services') ? () => (haptic(8), openServices()) : undefined}
 								disabled={offline || !may(a, 'services')}
 							/>
 						),
@@ -595,7 +599,7 @@ export function ComputerMachinePage({
 					color="var(--teal)"
 					label="Storage"
 					sub={offline ? undefined : storageRowSub(a.allowed.storage, a.on.storage)}
-					onClick={a.online && may(a, 'storage') ? () => (haptic(8), setStorage(true)) : undefined}
+					onClick={a.online && may(a, 'storage') ? () => (haptic(8), setTab('storage')) : undefined}
 					disabled={offline}
 				/>
 			),
@@ -654,7 +658,7 @@ export function ComputerMachinePage({
 							color="var(--green)"
 							label="Backups"
 							sub={a.allowed.backup ? (a.on.backup ? 'Folders on this computer, on a schedule' : 'Switched off here. Turn Backups on under Allowed here.') : 'Pair this computer again with Backups switched on.'}
-							onClick={() => (haptic(8), setBackups(true))}
+							onClick={() => (haptic(8), openBackups())}
 						/>
 					}
 				/>
@@ -718,7 +722,7 @@ export function ComputerMachinePage({
 		snapshots: false,
 		backups: true,
 		config: false,
-		manage: !offline && may(a, 'manage'),
+		manage: true,
 		hardware: false,
 		cloudinit: false,
 		monitor: false,
@@ -744,6 +748,7 @@ export function ComputerMachinePage({
 			status={reach}
 			caps={caps}
 			powerState={!a.online ? 'stopped' : act.isPending ? 'busy' : 'running'}
+			powerCaps={{...caps, manage: may(a, 'manage')}}
 			section={current}
 			onSection={setTab}
 			onPower={onPower}
@@ -753,6 +758,9 @@ export function ComputerMachinePage({
 			onBack={onBack}
 		>
 			{current === 'summary' ? (
+				services ? (
+					<AgentServices id={a.id} name={a.name} onClose={() => setServices(false)} chrome="page" />
+				) : (
 				<>
 					<DesktopHelp a={a} onTerminal={onTerminal} />
 					<Readings
@@ -797,6 +805,7 @@ export function ComputerMachinePage({
 					)}
 					{containersOpen && hostOnly('containers')}
 				</>
+				)
 			) : current === 'apps' ? (
 				<>
 					{a.online && (
@@ -808,7 +817,9 @@ export function ComputerMachinePage({
 				</>
 			) : current === 'storage' && a.online && may(a, 'storage') ? (
 				<StoragePage target={{agentId: a.id, name: a.name}} />
-			) : current === 'options' || current === 'manage' ? (
+			) : current === 'backups' && backups ? (
+				<ComputerBackups id={a.id} name={a.name} onClose={() => setBackups(false)} chrome="page" />
+			) : current === 'manage' ? (
 				tabs.find((item) => item.id === 'manage')?.body
 			) : (
 				tabs.find((item) => item.id === current)?.body
@@ -1138,142 +1149,6 @@ function HistorySparklines({agentId}: {agentId: string}) {
 	)
 }
 
-type ServiceUnit = {name: string; scope: 'user' | 'system'; load: string; active: string; sub: string; description: string}
-type ContainerItem = {id: string; name: string; image: string; state: string; status: string; engine: string}
-type ServicesPayload = {systemd: ServiceUnit[]; systemFailed: ServiceUnit[]; containers: ContainerItem[]; engine: string}
-
-function AgentServices({a, onClose}: {a: Agent; onClose: () => void}) {
-	const [tab, setTab] = useState<'user' | 'containers' | 'failed'>('user')
-	const [logTarget, setLogTarget] = useState<{kind: 'user' | 'system' | 'container'; name: string} | null>(null)
-	const qc = useQueryClient()
-	const toast = useToast()
-	const data = useQuery({
-		queryKey: ['swarm.services.list', a.id],
-		queryFn: () => query<ServicesPayload>('swarm.services.list', {id: a.id}),
-		refetchInterval: 8000,
-	})
-	const logs = useQuery({
-		queryKey: ['swarm.services.logs', a.id, logTarget?.kind, logTarget?.name],
-		queryFn: () => query<{logs: string}>('swarm.services.logs', {id: a.id, kind: logTarget!.kind, name: logTarget!.name, lines: 200}),
-		enabled: !!logTarget,
-	})
-	const ctrl = useMutation({
-		mutationFn: (p: {kind: 'user' | 'container'; name: string; action: 'start' | 'stop' | 'restart'}) => mutate('swarm.services.control', {id: a.id, ...p}),
-		onSuccess: (_r, p) => (toast(`${p.action} sent to ${p.name}`), qc.invalidateQueries({queryKey: ['swarm.services.list', a.id]})),
-		onError: (e) => toast((e as Error).message, true),
-	})
-	const payload = data.data
-	return (
-		<Sheet open onClose={onClose} label={`Services on ${a.name}`} tall>
-			<SheetHeader icon={<Icon name="server" size={30} />} title="Services & Containers" subtitle={`On ${a.name}`} onClose={onClose} />
-			<div className="chips" style={{marginBottom: 12}}>
-				<button type="button" className={`chip${tab === 'user' ? ' on' : ''}`} onClick={() => setTab('user')}>
-					User services ({payload?.systemd.length ?? 0})
-				</button>
-				<button type="button" className={`chip${tab === 'containers' ? ' on' : ''}`} onClick={() => setTab('containers')}>
-					Containers ({payload?.containers.length ?? 0})
-				</button>
-				<button type="button" className={`chip${tab === 'failed' ? ' on' : ''}`} onClick={() => setTab('failed')}>
-					Failed system ({payload?.systemFailed.length ?? 0})
-				</button>
-			</div>
-			{data.isLoading && <p className="muted">Loading…</p>}
-			{data.error && <div className="error" role="alert">{(data.error as Error).message}</div>}
-			{tab === 'user' && payload && (
-				<div className="glass group" style={{'--inset': '62px'} as CSSProperties}>
-					{payload.systemd.length === 0 && <Row icon="server" label="No user services found" />}
-					{payload.systemd.map((u) => (
-						<Row
-							key={u.name}
-							icon="server"
-							color={u.active === 'active' ? '#2fbf71' : u.active === 'failed' ? '#ef5350' : '#8e8e93'}
-							label={u.name}
-							sub={u.description || `${u.active} (${u.sub})`}
-							trailing={
-								<span style={{display: 'flex', gap: 6, alignItems: 'center'}}>
-									<StatusPill kind={u.active === 'active' ? 'running' : 'stopped'} label={u.sub || u.active} />
-									<button type="button" className="btn small" disabled={ctrl.isPending} onClick={() => ctrl.mutate({kind: 'user', name: u.name, action: u.active === 'active' ? 'restart' : 'start'})}>
-										{u.active === 'active' ? 'Restart' : 'Start'}
-									</button>
-									{u.active === 'active' && (
-										<button type="button" className="btn small" disabled={ctrl.isPending} onClick={() => ctrl.mutate({kind: 'user', name: u.name, action: 'stop'})}>
-											Stop
-										</button>
-									)}
-									<button type="button" className="btn small" onClick={() => setLogTarget({kind: 'user', name: u.name})}>
-										Logs
-									</button>
-								</span>
-							}
-						/>
-					))}
-				</div>
-			)}
-			{tab === 'containers' && payload && (
-				<div className="glass group" style={{'--inset': '62px'} as CSSProperties}>
-					{payload.containers.length === 0 && <Row icon="server" label={payload.engine ? `No ${payload.engine} containers found` : 'No container runtime installed'} />}
-					{payload.containers.map((c) => (
-						<Row
-							key={c.id || c.name}
-							icon="server"
-							color={c.state === 'running' ? '#2fbf71' : '#8e8e93'}
-							label={c.name}
-							sub={`${c.image}${c.status ? ` · ${c.status}` : ''}`}
-							trailing={
-								<span style={{display: 'flex', gap: 6, alignItems: 'center'}}>
-									<StatusPill kind={c.state === 'running' ? 'running' : 'stopped'} label={c.state === 'running' ? 'Running' : 'Stopped'} />
-									<button type="button" className="btn small" disabled={ctrl.isPending} onClick={() => ctrl.mutate({kind: 'container', name: c.name, action: c.state === 'running' ? 'restart' : 'start'})}>
-										{c.state === 'running' ? 'Restart' : 'Start'}
-									</button>
-									{c.state === 'running' && (
-										<button type="button" className="btn small" disabled={ctrl.isPending} onClick={() => ctrl.mutate({kind: 'container', name: c.name, action: 'stop'})}>
-											Stop
-										</button>
-									)}
-									<button type="button" className="btn small" onClick={() => setLogTarget({kind: 'container', name: c.name})}>
-										Logs
-									</button>
-								</span>
-							}
-						/>
-					))}
-				</div>
-			)}
-			{tab === 'failed' && payload && (
-				<div className="glass group" style={{'--inset': '62px'} as CSSProperties}>
-					{payload.systemFailed.length === 0 && <Row icon="check" color="#2fbf71" label="No failed system services" />}
-					{payload.systemFailed.map((u) => (
-						<Row
-							key={u.name}
-							icon="alert"
-							color="#ef5350"
-							label={u.name}
-							sub={u.description || `${u.active} (${u.sub}) · read-only`}
-							trailing={
-								<button type="button" className="btn small" onClick={() => setLogTarget({kind: 'system', name: u.name})}>
-									Logs
-								</button>
-							}
-						/>
-					))}
-				</div>
-			)}
-			{logTarget && (
-				<div className="glass" style={{marginTop: 14, padding: 12}}>
-					<div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8}}>
-						<b>Logs: {logTarget.name}</b>
-						<button type="button" className="btn small" onClick={() => setLogTarget(null)}>
-							Close
-						</button>
-					</div>
-					<pre className="mono" style={{maxHeight: 260, overflow: 'auto', fontSize: 12, whiteSpace: 'pre-wrap', margin: 0}}>
-						{logs.isLoading ? 'Loading logs…' : logs.error ? (logs.error as Error).message : (logs.data?.logs ?? 'No log lines.')}
-					</pre>
-				</div>
-			)}
-		</Sheet>
-	)
-}
 
 type RemoteFile = {name: string; path: string; isDir: boolean; size: number; modified: number}
 

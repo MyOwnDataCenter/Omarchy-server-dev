@@ -1338,7 +1338,7 @@ function GdriveSetupSheet({current, onClose, onDone}: {current: BackupStatus; on
 	)
 }
 
-function ComputerSheet({c, timeZone, onClose}: {c: Computer; timeZone?: string; onClose: () => void}) {
+function ComputerSheet({c, timeZone, onClose, chrome = 'sheet'}: {c: Computer; timeZone?: string; onClose: () => void; chrome?: 'sheet' | 'page' | 'bare'}) {
 	const qc = useQueryClient()
 	const toast = useToast()
 	const confirm = useConfirm()
@@ -1375,9 +1375,9 @@ function ComputerSheet({c, timeZone, onClose}: {c: Computer; timeZone?: string; 
 	const changed = computerSheetChanged(picked, c.folders, schedule, c.schedule)
 	const toggle = (name: string) => setPicked(picked.includes(name) ? picked.filter((x) => x !== name) : [...picked, name])
 	const shown = [...new Set([...(folders.data?.folders.map((f) => f.name) ?? []), ...c.folders])].sort((a, b) => a.localeCompare(b))
-	return (
-		<Sheet open onClose={onClose} label={`Back up ${c.name}`} tall>
-			<SheetHeader title={c.name} subtitle={c.removed ? 'Removed from your swarm. Its backups are still here.' : c.online ? 'Online' : 'Offline. Backups run when it’s back.'} onClose={onClose} />
+	const inner = (
+		<>
+			{chrome !== 'bare' && <SheetHeader title={c.name} subtitle={c.removed ? 'Removed from your swarm. Its backups are still here.' : c.online ? 'Online' : 'Offline. Backups run when it’s back.'} onClose={onClose} />}
 			{c.removed && (
 				<p className="prose" style={{fontSize: 14.5}}>
 					This computer isn’t in your swarm anymore. Restoring puts the files on this server, under Home › Restored. Nothing that’s on a computer is changed.
@@ -1565,12 +1565,18 @@ function ComputerSheet({c, timeZone, onClose}: {c: Computer; timeZone?: string; 
 					)}
 				</>
 			)}
+		</>
+	)
+	if (chrome !== 'sheet') return inner
+	return (
+		<Sheet open onClose={onClose} label={`Back up ${c.name}`} tall>
+			{inner}
 		</Sheet>
 	)
 }
 
 /** One computer's backup folders and schedule, opened from that computer's machine page. */
-export function ComputerBackups({id, name, onClose}: {id: string; name: string; onClose: () => void}) {
+export function ComputerBackups({id, name, onClose, chrome = 'sheet'}: {id: string; name: string; onClose: () => void; chrome?: 'sheet' | 'page' | 'bare'}) {
 	const status = useStatus()
 	const comps = useQuery({
 		queryKey: ['backups.computers'],
@@ -1579,25 +1585,33 @@ export function ComputerBackups({id, name, onClose}: {id: string; name: string; 
 		retry: false,
 	})
 	const computer = comps.data?.find((row) => row.id === id) ?? null
-	if (computer && status.data) return <ComputerSheet c={computer} timeZone={status.data.timeZone} onClose={onClose} />
+	if (computer && status.data) return <ComputerSheet c={computer} timeZone={status.data.timeZone} onClose={onClose} chrome={chrome} />
 	const waiting = status.isLoading || (!!status.data?.configured && comps.isLoading)
 	const body = waiting
 		? null
 		: !status.data?.configured
 			? `Backups for ${name} copy its folders to this server’s NAS. Open this server and choose Backups to set that up.`
 			: `${name} isn’t in Backups yet. If it joined without Backups allowed, remove it and add it again with Backups switched on.`
+	const message = waiting ? (
+		<div className="row static">
+			<span className="spinner" />
+		</div>
+	) : (
+		<p className="prose" style={{fontSize: 14.5}}>
+			{body}
+		</p>
+	)
+	if (chrome !== 'sheet')
+		return (
+			<>
+				{chrome !== 'bare' && <SheetHeader title="Backups" subtitle={name} onClose={onClose} />}
+				{message}
+			</>
+		)
 	return (
 		<Sheet open onClose={onClose} label={`Back up ${name}`}>
 			<SheetHeader title="Backups" subtitle={name} onClose={onClose} />
-			{waiting ? (
-				<div className="row static">
-					<span className="spinner" />
-				</div>
-			) : (
-				<p className="prose" style={{fontSize: 14.5}}>
-					{body}
-				</p>
-			)}
+			{message}
 		</Sheet>
 	)
 }

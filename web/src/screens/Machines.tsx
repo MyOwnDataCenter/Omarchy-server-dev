@@ -7,8 +7,7 @@ import {useDesktop} from '../desktop/Desktop'
 import {useBootstrap, useMachines, useUser} from '../data'
 import {isOwner} from '../isOwner'
 import {ComputerMachinePage} from '../machines/page/ComputerMachinePage'
-import {DesktopShell} from '../machines/page/DesktopShell'
-import type {FeatureId} from '../machines/page/features'
+import {DesktopShell, type DrillId} from '../machines/page/DesktopShell'
 import {PhoneStack} from '../machines/page/PhoneStack'
 import {VmMachinePage} from '../machines/page/VmMachinePage'
 import {hostedVms} from '../fleet/hostedVms'
@@ -315,9 +314,19 @@ export function Machines({onOpenApp, onTerminal, windowId, prefs, setPrefs}: {on
 		})
 	}
 	const changeMode = (next: 'window' | 'flat') => transitionMachines(() => setMode(next))
-	const openFeature = (id: FeatureId) => {
+	const openFeature = (id: DrillId) => {
 		if (!desk) return
-		if (id === 'files' || id === 'apps' || id === 'clips') desk.open(id)
+		if (id === 'files' || id === 'apps' || id === 'clips') {
+			desk.open(id)
+			return
+		}
+		const section = id === 'storage' || id === 'backups' || id === 'services' ? id : null
+		if (!section) return
+		const guest = section === 'storage' && selected ? guestAgent(agents, selected.id) : null
+		const target = guest ? {id: guest.id, name: selected?.name ?? guest.name} : computer ? {id: computer.id, name: computer.name} : null
+		if (!target) return
+		const title = section === 'storage' ? 'Storage' : section === 'backups' ? 'Backups' : 'Services'
+		desk.open('section', {section, agent: {id: target.id, name: target.name}, name: `${title} · ${target.name}`})
 	}
 	const openGuestConsole = (id: string) => {
 		haptic(8)
@@ -335,7 +344,7 @@ export function Machines({onOpenApp, onTerminal, windowId, prefs, setPrefs}: {on
 					)}
 					{selectedContainer && (
 						<PhoneStack onBack={() => setContainerId(null)} label={selectedContainer.name}>
-							<ContainerDetail page c={selectedContainer} all={containerRows} onBack={() => setContainerId(null)} onOpen={(name) => setContainerId(name)} />
+							<ContainerDetail page headerBack={false} c={selectedContainer} all={containerRows} onBack={() => setContainerId(null)} onOpen={(name) => setContainerId(name)} />
 						</PhoneStack>
 					)}
 					{computer && (
@@ -490,8 +499,8 @@ export function Machines({onOpenApp, onTerminal, windowId, prefs, setPrefs}: {on
 				<div className={showCompact ? 'machines-compact-bar is-titled' : 'machines-compact-bar'}>
 					{showCompact && <h1 className="title">Machines</h1>}
 					<div className="machines-compact-switch">
-						<span aria-hidden="true">Flat</span>
-						<Switch on={compact} label="Flat" onChange={setCompactMode} />
+						<span aria-hidden="true">Compact</span>
+						<Switch on={compact} label="Compact" onChange={setCompactMode} />
 					</div>
 				</div>
 			)}

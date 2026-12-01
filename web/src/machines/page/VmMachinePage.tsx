@@ -1,4 +1,4 @@
-import {lazy, Suspense, useEffect, useState, type ReactNode} from 'react'
+import {lazy, Suspense, useState, type ReactNode} from 'react'
 
 import {mutate, query, type Machine, type PortForward} from '../../api'
 import {useMachines} from '../../data'
@@ -24,11 +24,11 @@ import {autostartHint, snapshotFootnote} from './sections'
 import {SnapshotsSection} from './SnapshotsSection'
 import {DevicesPanel} from '../../usb'
 import {NixosConfigPanel} from '../../nixos/NixosConfigPanel'
-import {StoragePanel} from '../../screens/Storage'
+import {StoragePage} from '../../screens/Storage'
 import {guestAgent} from '../../swarm/guestLink'
 import {agentMay, useSwarm} from '../../swarm/Swarm'
 import {bytes, haptic, machineStatus, useConfirm} from '../../ui'
-import {useDesktopShell} from './DesktopShell'
+import {useSectionPlace} from './sectionPlace'
 import type {FeatureId, MachineCaps, MachinePowerState, PowerActionId} from './features'
 import {MachinePage} from './MachinePage'
 
@@ -42,14 +42,14 @@ function vmPowerState(state: string): MachinePowerState {
 	return 'busy'
 }
 
-export function VmMachinePage({machine: m, onClose, onConsole, onBack, bare}: {machine: Machine; onClose: () => void; onConsole: () => void; onBack?: () => void; bare?: boolean}) {
+export function VmMachinePage({machine: m, onClose, onConsole, onBack}: {machine: Machine; onClose: () => void; onConsole: () => void; onBack?: () => void; bare?: boolean}) {
 	const status = machineStatus(m.state)
 	const details = useMachineDetails(m.id)
 	const d = details.data
 	const power = usePowerActions({id: m.id, name: m.name, state: m.state, protected: m.protected})!
 	const machineAction = useMachineAction()
 	const swarm = useSwarm()
-	const deskShell = useDesktopShell()
+	const place = useSectionPlace()
 	const agent = guestAgent(swarm.data ?? [], m.id)
 	const live = m.state === 'running' && !!agent?.online
 	const [moving, setMoving] = useState(false)
@@ -82,9 +82,9 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack, bare}: {m
 		else if (id === 'stop') void power.stop()
 		else if (id === 'hibernate') void power.hibernate()
 	}
-	useEffect(() => {
-		if (storage) deskShell?.go('storage')
-	}, [storage, deskShell])
+	const openStorage = (target: {agentId: string; name: string}) => {
+		place('storage', <StoragePage target={target} />, () => setStorage(target))
+	}
 	if (guestTerm) {
 		return (
 			<Suspense fallback={<div className="skeleton" style={{height: 180, borderRadius: 16}} />}>
@@ -92,7 +92,6 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack, bare}: {m
 			</Suspense>
 		)
 	}
-	if (storage) return <StoragePanel bare={bare} target={storage} onClose={() => setStorage(null)} />
 	const panel = (id: FeatureId, gauges?: ReactNode) => {
 		if (!d) {
 			if (id === 'summary')
@@ -175,18 +174,14 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack, bare}: {m
 				inlineLead
 				machine={m}
 				onOpenDesktop={onConsole}
-				onOpenStorage={setStorage}
+				onOpenStorage={openStorage}
 				onBackups={() => setSection('backups')}
 				onOpenTerminal={(next, input) => setGuestTerm({id: next.id, name: next.name, input})}
 				onOpenStore={() => (onClose(), openStore({id: m.id, kind: 'guest', name: m.name}))}
 				tabs={(sections) => (
 					<>
-						{section === 'summary' && (
-							<>
-								{sections.lead}
-								{panel('summary', sections.live)}
-							</>
-						)}
+						{sections.lead}
+						{section === 'summary' && panel('summary', sections.live)}
 						{section === 'files' && (
 							<FilesSection
 								name={m.name}
@@ -196,7 +191,7 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack, bare}: {m
 							/>
 						)}
 						{section === 'apps' && sections.apps}
-						{section === 'storage' && sections.storage}
+						{section === 'storage' && (storage ? <StoragePage target={storage} onBack={() => setStorage(null)} /> : sections.storage)}
 						{section === 'backups' && (d ? <VmBackups d={d} folderBackups={sections.folderBackups} /> : sections.backups)}
 						{section === 'manage' && sections.manage}
 						{section !== 'summary' && section !== 'files' && section !== 'apps' && section !== 'storage' && section !== 'backups' && section !== 'manage' && panel(section)}

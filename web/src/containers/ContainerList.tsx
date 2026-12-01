@@ -2,7 +2,7 @@ import {useState} from 'react'
 
 import {SERVER_FLEET_ID} from '../fleet/list'
 import {Icon} from '../icons'
-import {Row, Sheet, StatusPill, haptic} from '../ui'
+import {Row, StatusPill, haptic} from '../ui'
 import {containerPill, osColor, osLabel, useContainerStatus, useContainers, type Container} from './containerModel'
 import {ContainerDetail} from './ContainerDetail'
 import {CreateContainer, SetUp} from './CreateContainerSheet'
@@ -96,11 +96,7 @@ export function HostContainers({hostId, hostName, canCreate}: {hostId: string; h
 	)
 }
 
-/** An LXC container's page in a sheet: like a virtual machine's (header, its screen, then its sections). */
+/** An LXC container opened from this server or a joined computer. The page has its own header, so it is not wrapped in a second sheet. */
 export function ContainerSheet({c, all, onClose, onOpen}: {c: Container; all: Container[]; onClose: () => void; onOpen: (name: string) => void}) {
-	return (
-		<Sheet open onClose={onClose} label={c.name} tall>
-			<ContainerDetail c={c} all={all} onBack={onClose} onOpen={onOpen} />
-		</Sheet>
-	)
+	return <ContainerDetail page c={c} all={all} onBack={onClose} onOpen={onOpen} />
 }

@@ -25,6 +25,8 @@ export type MachinePageProps = {
 	section: FeatureId
 	onSection: (id: FeatureId) => void
 	onPower: (id: PowerActionId) => void
+	/** Power uses this when the tab list must stay up while the power cap is off. Defaults to `caps`. */
+	powerCaps?: MachineCaps
 	terminal?: {enabled: boolean; onOpen: () => void}
 	desktop?: {enabled: boolean; onOpen: () => void}
 	pin?: ReactNode
@@ -34,10 +36,10 @@ export type MachinePageProps = {
 }
 
 /** Shared machine page. A missing `desktop` prop leaves the Desktop button out. A container passes nothing. */
-export function MachinePage({kind, name, status, caps, powerState, section, onSection, onPower, terminal, desktop, pin, onBack, backLabel, children}: MachinePageProps) {
+export function MachinePage({kind, name, status, caps, powerState, section, onSection, onPower, powerCaps, terminal, desktop, pin, onBack, backLabel, children}: MachinePageProps) {
 	const tabs = featuresFor(kind, caps)
 	const selected = tabs.includes(section) ? section : (tabs[0] ?? 'summary')
-	const power = powerFor(kind, powerState, caps)
+	const power = powerFor(kind, powerState, powerCaps ?? caps)
 	return (
 		<div className="machine-page" style={{display: 'flex', flexDirection: 'column', width: '100%', minWidth: 0}}>
 			<header className="page-head" style={{margin: '6px 0 14px', minWidth: 0}}>
