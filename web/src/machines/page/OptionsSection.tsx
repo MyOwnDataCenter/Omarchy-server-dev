@@ -9,15 +9,17 @@ export type OptionsSectionProps = {
 		order: string
 		delay: string
 		hint: string
+		orderHint?: string
+		delayLabel?: string
 		disabled?: boolean
 		onToggle: (on: boolean) => void
 		onSaveOrder: (order: string, delay: string) => void
 		extra?: ReactNode
 	}
-	notes?: {value: string; tags?: string; name?: string; disabled?: boolean; onSave: (value: string, tags?: string) => void; onRename?: (name: string) => void}
+	notes?: {value: string; tags?: string; name?: string; placeholder?: string; tagsHint?: string; disabled?: boolean; onSave: (value: string, tags?: string) => void; onRename?: (name: string) => void}
 	signing?: {password: string; running: boolean; busy?: boolean; onPassword: (password: string) => void; onSet: () => void}
 	protection?: {on: boolean; note?: string; disabled?: boolean; onToggle: (on: boolean) => void}
-	copies?: {onClone: () => void; onMove: () => void; onTemplate?: () => void; cloneDisabled?: boolean; moveDisabled?: boolean; templateDisabled?: boolean; form?: ReactNode}
+	copies?: {onClone: () => void; onMove: () => void; onTemplate?: () => void; cloneSub?: string; moveSub?: string; templateSub?: string; cloneDisabled?: boolean; moveDisabled?: boolean; templateDisabled?: boolean; form?: ReactNode}
 	deleteMachine?: {label: string; disabled: boolean; onDelete: () => void}
 }
 
@@ -52,12 +54,13 @@ export function OptionsSection({notes, autostart, signing, protection, copies, d
 					)}
 					<label className="mx-field" style={{display: 'grid', gap: 6, padding: '8px 12px'}}>
 						<span>Notes</span>
-						<textarea className="field mx-textarea" aria-label="Notes" value={noteValue} maxLength={8000} onChange={(e) => setNoteValue(e.target.value)} />
+						<textarea className="field mx-textarea" aria-label="Notes" placeholder={notes.placeholder} value={noteValue} maxLength={8000} onChange={(e) => setNoteValue(e.target.value)} />
 					</label>
 					{showTags && (
 						<label className="mx-field" style={{display: 'grid', gap: 6, padding: '0 12px 8px'}}>
 							<span>Tags</span>
 							<input className="field" aria-label="Tags" value={noteTags} onChange={(e) => setNoteTags(e.target.value)} />
+							{notes.tagsHint ? <span className="hint">{notes.tagsHint}</span> : null}
 						</label>
 					)}
 					<div style={{padding: '0 12px 12px'}}>
@@ -80,10 +83,11 @@ export function OptionsSection({notes, autostart, signing, protection, copies, d
 							<label style={{flex: '1 1 120px', minWidth: 0}}>
 								<span>Order</span>
 								<input className="field" aria-label="Order" value={order} onChange={(e) => setOrder(digits(e.target.value))} inputMode="numeric" />
+								{autostart.orderHint ? <span className="hint">{autostart.orderHint}</span> : null}
 							</label>
 							<label style={{flex: '1 1 120px', minWidth: 0}}>
-								<span>Delay</span>
-								<input className="field" aria-label="Delay" value={delay} onChange={(e) => setDelay(digits(e.target.value))} inputMode="numeric" />
+								<span>{autostart.delayLabel ?? 'Delay'}</span>
+								<input className="field" aria-label={autostart.delayLabel ?? 'Delay'} value={delay} onChange={(e) => setDelay(digits(e.target.value))} inputMode="numeric" />
 							</label>
 							<button type="button" className="btn small" disabled={autostart.disabled} onClick={() => autostart.onSaveOrder(order, delay)}>
 								Save
@@ -119,9 +123,9 @@ export function OptionsSection({notes, autostart, signing, protection, copies, d
 			)}
 			{copies && (
 				<Group title="Copies">
-					<Row icon="copy" label="Clone" disabled={copies.cloneDisabled} onClick={() => (haptic(6), copies.onClone())} />
-					<Row icon="share" label="Move to…" disabled={copies.moveDisabled} onClick={() => (haptic(6), copies.onMove())} />
-					{copies.onTemplate && <Row icon="save" label="Save as template" disabled={copies.templateDisabled} onClick={() => (haptic(6), copies.onTemplate?.())} />}
+					<Row icon="copy" label="Clone" sub={copies.cloneSub} disabled={copies.cloneDisabled} onClick={() => (haptic(6), copies.onClone())} />
+					<Row icon="share" label="Move to…" sub={copies.moveSub} disabled={copies.moveDisabled} onClick={() => (haptic(6), copies.onMove())} />
+					{copies.onTemplate && <Row icon="save" label="Save as template" sub={copies.templateSub} disabled={copies.templateDisabled} onClick={() => (haptic(6), copies.onTemplate?.())} />}
 					{copies.form}
 				</Group>
 			)}

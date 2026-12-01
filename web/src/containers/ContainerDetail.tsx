@@ -535,6 +535,8 @@ export function ContainerDetail({c, all, onBack, onOpen, page = false}: {c: Cont
 						notes={{
 							value: c.notes,
 							tags: c.tags.join(', '),
+							placeholder: 'What it’s for, how to reach it…',
+							tagsHint: 'Short words, separated by commas. The Machines search finds them.',
 							disabled: busy,
 							onSave: (notes, tags) =>
 								run('containers.setOptions', 'Saved', {
@@ -550,6 +552,7 @@ export function ContainerDetail({c, all, onBack, onOpen, page = false}: {c: Cont
 							order: String(c.bootOrder),
 							delay: String(c.bootDelay),
 							hint: autostartHint('container') ?? '',
+							delayLabel: 'Delay (s)',
 							disabled: busy,
 							onToggle: (autostart) => run('containers.setOptions', autostart ? `${c.name} starts with the server` : `${c.name} stays off after a restart`, {autostart}),
 							onSaveOrder: (order, delay) => run('containers.setOptions', 'Saved', {bootOrder: Number(order || 0), bootDelay: Number(delay || 0)}),
@@ -571,6 +574,9 @@ export function ContainerDetail({c, all, onBack, onOpen, page = false}: {c: Cont
 							onClone: () => (setCopy('clone'), setCopyName(`${c.name}-2`)),
 							onMove: () => setMoving(true),
 							onTemplate: () => (setCopy('template'), setCopyName(c.name)),
+							cloneSub: 'A new container that starts as an exact copy',
+							moveSub: 'Run this container on another computer',
+							templateSub: 'Appears under Your templates when you make a new container.',
 							cloneDisabled: busy,
 							moveDisabled: busy,
 							templateDisabled: busy,

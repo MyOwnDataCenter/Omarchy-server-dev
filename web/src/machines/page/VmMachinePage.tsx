@@ -224,6 +224,7 @@ function VmOptions({
 				notes={{
 					name: d.name,
 					value: o.notes,
+					placeholder: 'No notes yet. Write down what this machine is for, logins, or anything else worth remembering.',
 					disabled: action.isPending,
 					onRename: (name) => set({name}, 'Renamed'),
 					onSave: (notes) => set({notes}, 'Notes saved'),
@@ -235,6 +236,8 @@ function VmOptions({
 								order: String(o.startupOrder ?? ''),
 								delay: String(o.startupDelay ?? 0),
 								hint,
+								orderHint: 'Lower starts first; empty for any.',
+								delayLabel: 'Delay after (seconds)',
 								disabled: action.isPending,
 								onToggle: (on) => set({onBoot: on}, `Start at boot ${on ? 'on' : 'off'}`),
 								onSaveOrder: (order, delay) => set({startupOrder: order === '' ? null : Number(order), startupDelay: Number(delay) || 0}, 'Start order saved'),
@@ -247,7 +250,7 @@ function VmOptions({
 							}
 						: undefined
 				}
-				protection={{on: o.protection, disabled: action.isPending, onToggle: (on) => set({protection: on}, `Protection ${on ? 'on' : 'off'}`)}}
+				protection={{on: o.protection, note: 'Prevents deleting this machine until it’s turned off.', disabled: action.isPending, onToggle: (on) => set({protection: on}, `Protection ${on ? 'on' : 'off'}`)}}
 				copies={{onClone, onMove, cloneDisabled, moveDisabled}}
 				deleteMachine={{label: `Delete ${d.name}`, disabled: deleteDisabled, onDelete}}
 			/>
