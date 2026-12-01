@@ -1,0 +1,116 @@
+// The shared machine feature map: one order, one icon, and the power buttons each kind can show.
+import assert from 'node:assert/strict'
+import {test} from 'node:test'
+
+import {FEATURE_ORDER, FEATURES, POWER, featuresFor, powerFor} from '../web/src/machines/page/features.ts'
+
+const CAP_KEYS = ['files', 'apps', 'storage', 'network', 'devices', 'clips', 'snapshots', 'backups', 'config', 'manage', 'hardware', 'cloudinit', 'monitor', 'history']
+
+const LABELS = ['Summary', 'Files', 'Apps', 'Storage', 'Network', 'Devices', 'Clip book', 'Snapshots', 'Backups', 'Config', 'Options', 'Hardware', 'Cloud-Init', 'Monitor', 'Task history', 'Manage']
+
+const IDS = ['summary', 'files', 'apps', 'storage', 'network', 'devices', 'clips', 'snapshots', 'backups', 'config', 'options', 'hardware', 'cloudinit', 'monitor', 'history', 'manage']
+
+function caps(on) {
+	return Object.fromEntries(CAP_KEYS.map((key) => [key, on]))
+}
+
+const allCaps = caps(true)
+const noneCaps = caps(false)
+
+test('feature order is the sixteen ids, each with the label from the decision list', () => {
+	assert.deepEqual([...FEATURE_ORDER], IDS)
+	assert.deepEqual(Object.keys(FEATURES), IDS)
+	for (let i = 0; i < IDS.length; i++) {
+		assert.equal(FEATURES[IDS[i]].id, IDS[i])
+		assert.equal(FEATURES[IDS[i]].label, LABELS[i])
+		assert.ok(FEATURES[IDS[i]].icon)
+		assert.ok(FEATURES[IDS[i]].color)
+	}
+	assert.equal(FEATURES.summary.icon, 'activity')
+	assert.equal(FEATURES.summary.color, 'var(--accent)')
+	assert.equal(FEATURES.files.icon, 'folder')
+	assert.equal(FEATURES.files.color, 'var(--blue)')
+	assert.equal(FEATURES.network.icon, 'networking')
+	assert.equal(FEATURES.network.color, 'var(--blue)')
+	assert.equal(FEATURES.snapshots.icon, 'history')
+	assert.equal(FEATURES.backups.icon, 'save')
+	assert.equal(FEATURES.backups.color, 'var(--green)')
+	// Options and Manage are both the settings control. Start and Resume share play. Shut down and Suspend share power.
+	assert.equal(FEATURES.options.icon, 'settings')
+	assert.equal(FEATURES.manage.icon, 'settings')
+	assert.equal(POWER.start.icon, 'play')
+	assert.equal(POWER.resume.icon, 'play')
+	assert.equal(POWER.shutdown.icon, 'power')
+	assert.equal(POWER.suspend.icon, 'power')
+})
+
+test('power labels match the buttons already on the machine pages', () => {
+	assert.equal(POWER.start.label, 'Start')
+	assert.equal(POWER.resume.label, 'Resume')
+	assert.equal(POWER.shutdown.label, 'Shut down')
+	assert.equal(POWER.restart.label, 'Restart')
+	assert.equal(POWER.pause.label, 'Pause')
+	assert.equal(POWER.stop.label, 'Stop')
+	assert.equal(POWER.suspend.label, 'Suspend')
+	assert.equal(POWER.hibernate.label, 'Hibernate')
+	assert.equal(POWER.restart.icon, 'restart')
+	assert.equal(POWER.pause.icon, 'pulse')
+	assert.equal(POWER.stop.icon, 'stop')
+	assert.equal(POWER.hibernate.icon, 'download')
+	for (const action of Object.values(POWER)) {
+		assert.ok(action.icon)
+		assert.ok(action.color)
+	}
+})
+
+test('featuresFor keeps FEATURE_ORDER and drops what that kind cannot do', () => {
+	const containerAll = ['summary', 'files', 'network', 'clips', 'snapshots', 'backups', 'config', 'options', 'manage']
+	assert.deepEqual(featuresFor('container', allCaps), containerAll)
+	assert.deepEqual(
+		featuresFor('container', {...allCaps, clips: false}),
+		containerAll.filter((id) => id !== 'clips'),
+	)
+	for (const id of ['apps', 'storage', 'devices', 'hardware', 'cloudinit', 'monitor']) {
+		assert.equal(featuresFor('container', allCaps).includes(id), false)
+	}
+	assert.deepEqual(featuresFor('vm', allCaps), [...FEATURE_ORDER])
+	assert.deepEqual(featuresFor('vm', noneCaps), ['summary', 'options'])
+	const computerAll = FEATURE_ORDER.filter((id) => !['devices', 'hardware', 'cloudinit', 'monitor', 'history'].includes(id))
+	assert.deepEqual(featuresFor('computer', allCaps), [...computerAll])
+	assert.deepEqual(featuresFor('server', allCaps), [...computerAll])
+	assert.equal(featuresFor('computer', allCaps).includes('devices'), false)
+	assert.equal(featuresFor('server', allCaps).includes('devices'), false)
+	assert.deepEqual(featuresFor('computer', noneCaps), ['summary', 'options'])
+	assert.deepEqual(featuresFor('server', noneCaps), ['summary', 'options'])
+	const partial = {...allCaps, apps: false, storage: false, snapshots: false, backups: false}
+	const partialIds = computerAll.filter((id) => !['apps', 'storage', 'snapshots', 'backups'].includes(id))
+	assert.deepEqual(featuresFor('computer', partial), [...partialIds])
+	assert.deepEqual(featuresFor('server', partial), [...partialIds])
+	assert.equal(featuresFor('vm', {...allCaps, hardware: false, cloudinit: false, monitor: false, history: false}).includes('hardware'), false)
+	assert.equal(featuresFor('vm', {...allCaps, history: false}).includes('history'), false)
+	assert.equal(featuresFor('server', allCaps).includes('hardware'), false)
+})
+
+test('powerFor follows the power table and never offers hibernate off a virtual machine', () => {
+	assert.deepEqual(powerFor('server', 'running', allCaps), ['restart', 'shutdown'])
+	assert.deepEqual(powerFor('server', 'stopped', allCaps), [])
+	assert.deepEqual(powerFor('server', 'busy', allCaps), [])
+	assert.deepEqual(powerFor('computer', 'running', allCaps), ['suspend', 'restart', 'shutdown'])
+	assert.deepEqual(powerFor('computer', 'running', noneCaps), [])
+	assert.deepEqual(powerFor('computer', 'stopped', allCaps), [])
+	assert.deepEqual(powerFor('vm', 'running', allCaps), ['shutdown', 'restart', 'pause', 'stop', 'hibernate'])
+	assert.deepEqual(powerFor('vm', 'stopped', allCaps), ['start'])
+	assert.deepEqual(powerFor('vm', 'paused', allCaps), ['resume', 'stop'])
+	assert.deepEqual(powerFor('vm', 'hibernated', allCaps), ['resume'])
+	assert.deepEqual(powerFor('vm', 'busy', allCaps), [])
+	assert.deepEqual(powerFor('container', 'running', allCaps), ['shutdown', 'restart', 'pause', 'stop'])
+	assert.deepEqual(powerFor('container', 'stopped', allCaps), ['start'])
+	assert.deepEqual(powerFor('container', 'paused', allCaps), ['resume', 'stop'])
+	assert.deepEqual(powerFor('container', 'hibernated', allCaps), [])
+	assert.deepEqual(powerFor('container', 'busy', allCaps), [])
+	for (const kind of ['server', 'computer', 'container']) {
+		for (const state of ['running', 'stopped', 'paused', 'hibernated', 'busy']) {
+			assert.equal(powerFor(kind, state, allCaps).includes('hibernate'), false)
+		}
+	}
+})
