@@ -756,7 +756,7 @@ export function ComputerMachinePage({
 				<>
 					<DesktopHelp a={a} onTerminal={onTerminal} />
 					<Readings
-						status={reach.label}
+						status={null}
 						live={
 							<>
 								{a.online && m && <LiveStats metrics={m} temp={typeof m.temp === 'number' ? m.temp : null} posture={a.info?.posture} machineName={a.name} />}

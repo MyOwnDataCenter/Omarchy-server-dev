@@ -192,7 +192,7 @@ export function ServerSheet({
 						</div>
 					)}
 					<Readings
-						status={reach.label}
+						status={null}
 						live={
 							<>
 								<ServerRings name={name} />

@@ -53,6 +53,20 @@ test('readings places the address and does not invent a zero for a missing serie
 	const page = readFileSync(new URL('../web/src/machines/page/VmMachinePage.tsx', import.meta.url), 'utf8')
 	assert.match(page, /<Readings/)
 	assert.match(page, /<SummaryPanel d=\{d\} live=\{/)
+	assert.match(readings, /shown\(status\)/)
+	assert.equal(summary.includes('pill.label'), false)
+	assert.equal(summary.includes('status.label'), false)
+	assert.equal(page.includes('status={status.label}'), false)
+	const server = readFileSync(new URL('../web/src/fleet/ServerSheet.tsx', import.meta.url), 'utf8')
+	const computer = readFileSync(new URL('../web/src/swarm/Swarm.tsx', import.meta.url), 'utf8')
+	const computerAt = computer.indexOf('export function ComputerMachinePage')
+	const computerPage = computer.slice(computerAt, computer.indexOf('export function AgentPlugins'))
+	for (const src of [summary, page, server, computerPage]) {
+		assert.match(src, /<Readings[\s\S]*?status=\{null\}/)
+		assert.equal(src.includes('status={reach.label}'), false)
+		assert.equal(src.includes('status={pill.label}'), false)
+	}
+	assert.match(vm, /<h4>Status<\/h4>/)
 })
 
 test('a joined computer does not gain a Network tab from remembered MAC addresses', () => {

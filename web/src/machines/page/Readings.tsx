@@ -9,7 +9,7 @@ function shown(node: ReactNode): boolean {
 export function Readings({status, address, live, charts}: {status: ReactNode; address?: ReactNode; live?: ReactNode; charts?: ReactNode}) {
 	return (
 		<div className="machine-readings" style={{display: 'grid', gap: 12}}>
-			<div className="machine-readings-status">{status}</div>
+			{shown(status) ? <div className="machine-readings-status">{status}</div> : null}
 			{shown(address) ? <div className="machine-readings-address">{address}</div> : null}
 			{shown(live) ? live : null}
 			{shown(charts) ? charts : null}

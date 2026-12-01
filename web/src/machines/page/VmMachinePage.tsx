@@ -98,7 +98,7 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack, bare}: {m
 			if (id === 'summary')
 				return (
 					<>
-						<Readings status={status.label} live={gauges} />
+						<Readings status={null} live={gauges} />
 						<div className="skeleton" style={{height: 160, borderRadius: 20}} />
 					</>
 				)

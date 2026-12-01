@@ -426,7 +426,7 @@ export function ContainerDetail({c, all, onBack, onOpen, page = false}: {c: Cont
 						onTab={setTab}
 						tabs={[
 							{id: 'summary', label: 'Summary', body: (<div className="ct-col" style={{display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12, minWidth: 0}}>
-								<Readings status={pill.label} live={<Graphs c={c} />} />
+								<Readings status={null} live={<Graphs c={c} />} />
 					<Resources key={`${c.cpus}-${c.memory}-${c.disk}-${c.cpuAllowance}-${c.cpuPriority}-${c.swap}`} c={c} busy={busy} run={run} />
 							</div>)},
 							{id: 'network', label: 'Network', body: (
