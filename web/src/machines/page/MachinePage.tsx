@@ -33,13 +33,6 @@ export type MachinePageProps = {
 	children: ReactNode
 }
 
-const selectedTabStyle: CSSProperties = {
-	borderRadius: 10,
-	background: 'var(--glass-2)',
-	boxShadow: '0 2px 8px rgba(0, 0, 0, 0.18), inset 0 0 0 1px var(--line)',
-	color: 'var(--fg)',
-}
-
 /** Shared machine page. A missing `desktop` prop leaves the Desktop button out. A container passes nothing. */
 export function MachinePage({kind, name, status, caps, powerState, section, onSection, onPower, terminal, desktop, pin, onBack, backLabel, children}: MachinePageProps) {
 	const tabs = featuresFor(kind, caps)
@@ -100,7 +93,7 @@ export function MachinePage({kind, name, status, caps, powerState, section, onSe
 						role="tab"
 						aria-selected={id === selected}
 						tabIndex={rovingTabIndex(id === selected, index, true)}
-						style={{whiteSpace: 'nowrap', paddingInline: 12, ...(id === selected ? selectedTabStyle : undefined)}}
+						style={{whiteSpace: 'nowrap', paddingInline: 12}}
 						onClick={() => (haptic(5), onSection(id))}
 					>
 						{hasIcon(FEATURES[id].icon) && <Icon name={FEATURES[id].icon} size={15} style={{color: FEATURES[id].color}} />}

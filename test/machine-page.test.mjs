@@ -122,6 +122,7 @@ test('powerFor follows the power table and never offers hibernate off a virtual 
 
 test('the machine page puts feature tabs above the section and takes power labels from the map', () => {
 	const src = readFileSync(new URL('../web/src/machines/page/MachinePage.tsx', import.meta.url), 'utf8')
+	const css = readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8')
 	assert.match(src, /export function MachinePage/)
 	assert.match(src, /FEATURES\[id\]\.label/)
 	assert.match(src, /POWER\[id\]\.label/)
@@ -158,4 +159,8 @@ test('the machine page puts feature tabs above the section and takes power label
 	assert.match(src, /desktop\?:/)
 	assert.match(src, /\{desktop && \([\s\S]*?\bDesktop\b/)
 	assert.doesNotMatch(src, /aria-pressed/)
+	assert.doesNotMatch(src, /var\(--glass-2\)/)
+	assert.doesNotMatch(src, /boxShadow/)
+	assert.match(css, /\.machine-page \.segmented button\[aria-selected='true'\] \{[^}]*background:\s*var\(--glass-2\)/)
+	assert.match(css, /:is\(\[data-theme='latte'\], \[data-theme='linen'\], \[data-theme='sky'\]\) \.machine-page \.segmented button\[aria-selected='true'\] \{\s*background:\s*#fff;\s*\}/)
 })

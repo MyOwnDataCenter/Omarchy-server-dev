@@ -11162,6 +11162,15 @@ button.file-tree-chev {
 		inset 0 0 0 1px var(--line);
 	color: var(--fg);
 }
+/* Same fill as a pressed filter button. aria-selected, not aria-pressed, so a tab cannot toggle off. */
+.machine-page .segmented button[aria-selected='true'] {
+	border-radius: 10px;
+	background: var(--glass-2);
+	box-shadow:
+		0 2px 8px rgba(0, 0, 0, 0.18),
+		inset 0 0 0 1px var(--line);
+	color: var(--fg);
+}
 .clip-row {
 	gap: 4px;
 	padding-left: 4px;
@@ -11446,6 +11455,9 @@ button.clip-job {
 	flex: none;
 }
 :is([data-theme='latte'], [data-theme='linen'], [data-theme='sky']) .filter-bar .segmented button[aria-pressed='true'] {
+	background: #fff;
+}
+:is([data-theme='latte'], [data-theme='linen'], [data-theme='sky']) .machine-page .segmented button[aria-selected='true'] {
 	background: #fff;
 }
 .mm-tip {
