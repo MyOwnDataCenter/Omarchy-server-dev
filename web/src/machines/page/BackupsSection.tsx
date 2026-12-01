@@ -19,6 +19,7 @@ export function BackupsSection({
 	notesHint,
 	disabled = false,
 	pending = false,
+	rowLocked = pending,
 	running,
 	empty = 'No backups yet.',
 	loading = false,
@@ -37,6 +38,8 @@ export function BackupsSection({
 	notesHint?: string
 	disabled?: boolean
 	pending?: boolean
+	/** Row Restore and Delete. Defaults to `pending`. A container passes its busy rule here. */
+	rowLocked?: boolean
 	running?: string
 	empty?: string
 	loading?: boolean
@@ -109,10 +112,10 @@ export function BackupsSection({
 								value={row.live ? <em className="mx-tag">live</em> : undefined}
 								trailing={
 									<span style={{display: 'inline-flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end'}}>
-										<button type="button" className="btn small" disabled={pending} aria-label={`Restore the backup from ${row.date}`} onClick={() => onRestore(row.id)}>
+										<button type="button" className="btn small" disabled={rowLocked} aria-label={`Restore the backup from ${row.date}`} onClick={() => onRestore(row.id)}>
 											Restore
 										</button>
-										<button type="button" className="btn small danger" disabled={pending} aria-label={`Delete the backup from ${row.date}`} onClick={() => onDelete(row.id)}>
+										<button type="button" className="btn small danger" disabled={rowLocked} aria-label={`Delete the backup from ${row.date}`} onClick={() => onDelete(row.id)}>
 											<Icon name="trash" size={14} /> Delete
 										</button>
 									</span>

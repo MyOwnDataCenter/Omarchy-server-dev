@@ -46,6 +46,21 @@ test('files, snapshots, and backups sections stay free of engine clients', () =>
 	}
 })
 
+test('the virtual-machine snapshot confirm says Restore, and a busy container cannot restore or delete a backup', () => {
+	const vm = readFileSync(new URL('../web/src/machines/page/VmMachinePage.tsx', import.meta.url), 'utf8')
+	assert.match(vm, /confirm: 'Restore'/)
+	assert.equal(vm.includes('Roll back'), false)
+	assert.match(vm, /machines\.revertSnapshot/)
+	const backups = src('BackupsSection.tsx')
+	assert.match(backups, /rowLocked = pending/)
+	assert.match(backups, /disabled=\{rowLocked\}[\s\S]{0,80}Restore the backup/)
+	assert.match(backups, /disabled=\{rowLocked\}[\s\S]{0,80}Delete the backup/)
+	const container = readFileSync(new URL('../web/src/containers/ContainerDetail.tsx', import.meta.url), 'utf8')
+	assert.match(container, /rowLocked=\{busy\}/)
+	assert.match(container, /disabled=\{!!nameProblemOf\(as, taken\) \|\| busy\}/)
+	assert.equal(vm.includes('rowLocked'), false)
+})
+
 test('a virtual machine and a container render the shared sections', () => {
 	const vm = readFileSync(new URL('../web/src/machines/page/VmMachinePage.tsx', import.meta.url), 'utf8')
 	const container = readFileSync(new URL('../web/src/containers/ContainerDetail.tsx', import.meta.url), 'utf8')

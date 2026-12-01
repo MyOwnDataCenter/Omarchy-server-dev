@@ -165,8 +165,8 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack, bare}: {m
 						{section === 'files' && (
 							<FilesSection
 								name={m.name}
-								stopped={!live}
-								scope={agent ? {kind: 'computer', id: agent.id, name: m.name} : undefined}
+								stopped={m.state !== 'running'}
+								scope={live && agent ? {kind: 'computer', id: agent.id, name: m.name} : undefined}
 								windowId={`guest:${m.id}`}
 							/>
 						)}
@@ -205,7 +205,7 @@ function VmSnapshots({d}: {d: MachineDetails}) {
 	const confirm = useConfirm()
 	const canChange = stopped(d) && d.state !== 'error'
 	const restore = async (name: string) => {
-		if (await confirm({title: `Go back to “${name}”?`, body: `${d.name}’s disks return to how they were then. Everything written since is lost. This can’t be undone.`, confirm: 'Roll back', danger: true, icon: 'history'}))
+		if (await confirm({title: `Go back to “${name}”?`, body: `${d.name}’s disks return to how they were then. Everything written since is lost. This can’t be undone.`, confirm: 'Restore', danger: true, icon: 'history'}))
 			action.mutate({path: 'machines.revertSnapshot', input: {id: d.id, name}, done: `Back to ${name}`})
 	}
 	const remove = async (name: string) => {

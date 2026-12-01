@@ -172,6 +172,7 @@ function Backups({c, busy, all, folderBackups}: {c: Container; busy: boolean; al
 			loading={list.isLoading}
 			disabled={busy}
 			pending={action.isPending}
+			rowLocked={busy}
 			running={c.job === 'backing up' ? 'Backing up…' : undefined}
 			folderBackups={folderBackups}
 			onBackup={() => action.mutate({path: 'containers.backup', input: {name: c.name, ...(hostId ? {hostId} : {})}, done: `Backing up ${c.name}`})}
@@ -183,7 +184,7 @@ function Backups({c, busy, all, folderBackups}: {c: Container; busy: boolean; al
 						<div style={{flex: '1 1 120px', minWidth: 0}}>
 							<TextField id="bk-as" label="Restore as a new container named" value={as} onChange={(v) => setAs(v.toLowerCase())} hint={nameProblemOf(as, taken)} />
 						</div>
-						<button type="button" className="btn small" disabled={!!nameProblemOf(as, taken) || action.isPending} onClick={() => action.mutate({path: 'containers.restoreBackup', input: {file: row.id, as, ...(hostId ? {hostId} : {})}, done: `Restoring as ${as}`}, {onSuccess: () => setRestoreAs(null)})}>
+						<button type="button" className="btn small" disabled={!!nameProblemOf(as, taken) || busy} onClick={() => action.mutate({path: 'containers.restoreBackup', input: {file: row.id, as, ...(hostId ? {hostId} : {})}, done: `Restoring as ${as}`}, {onSuccess: () => setRestoreAs(null)})}>
 							Restore
 						</button>
 					</div>
