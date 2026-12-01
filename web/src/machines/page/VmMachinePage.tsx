@@ -18,6 +18,7 @@ import {CloudInitPanel, HardwarePanel, HistoryPanel, MonitorPanel, PendingBanner
 import {BackupsSection} from './BackupsSection'
 import {FilesSection} from './FilesSection'
 import {NetworkSection} from './NetworkSection'
+import {Readings} from './Readings'
 import {OptionsSection} from './OptionsSection'
 import {autostartHint, snapshotFootnote} from './sections'
 import {SnapshotsSection} from './SnapshotsSection'
@@ -92,9 +93,18 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack, bare}: {m
 		)
 	}
 	if (storage) return <StoragePanel bare={bare} target={storage} onClose={() => setStorage(null)} />
-	const panel = (id: FeatureId) => {
-		if (!d) return <div className="skeleton" style={{height: 160, borderRadius: 20}} />
-		if (id === 'summary') return <SummaryPanel d={d} />
+	const panel = (id: FeatureId, gauges?: ReactNode) => {
+		if (!d) {
+			if (id === 'summary')
+				return (
+					<>
+						<Readings status={status.label} live={gauges} />
+						<div className="skeleton" style={{height: 160, borderRadius: 20}} />
+					</>
+				)
+			return <div className="skeleton" style={{height: 160, borderRadius: 20}} />
+		}
+		if (id === 'summary') return <SummaryPanel d={d} live={gauges} />
 		if (id === 'hardware') return <HardwarePanel d={d} />
 		if (id === 'cloudinit') return <CloudInitPanel d={d} />
 		if (id === 'options')
@@ -174,7 +184,7 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack, bare}: {m
 						{section === 'summary' && (
 							<>
 								{sections.lead}
-								{panel('summary')}
+								{panel('summary', sections.live)}
 							</>
 						)}
 						{section === 'files' && (

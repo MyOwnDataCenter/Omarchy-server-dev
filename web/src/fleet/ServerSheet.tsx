@@ -26,6 +26,7 @@ import {serverPower} from '../power'
 import {BackupsSection} from '../machines/page/BackupsSection'
 import {FilesSection} from '../machines/page/FilesSection'
 import {MachinePage} from '../machines/page/MachinePage'
+import {Readings} from '../machines/page/Readings'
 import {featuresFor, type FeatureId, type MachineCaps, type PowerActionId} from '../machines/page/features'
 
 export function ServerSheet({
@@ -166,11 +167,12 @@ export function ServerSheet({
 			: []),
 	]
 	const hostOnly = (id: string) => tabs.find((item) => item.id === id)?.body
+	const reach = reachLabel('server', online)
 	return (
 		<MachinePage
 			kind="server"
 			name={name}
-			status={reachLabel('server', online)}
+			status={reach}
 			caps={caps}
 			powerState={online ? 'running' : 'stopped'}
 			section={current}
@@ -189,8 +191,15 @@ export function ServerSheet({
 							{n.performanceWarning}
 						</div>
 					)}
-					<ServerRings name={name} />
-					<MachineSeen online={online} uptime={uptime} />
+					<Readings
+						status={reach.label}
+						live={
+							<>
+								<ServerRings name={name} />
+								<MachineSeen online={online} uptime={uptime} />
+							</>
+						}
+					/>
 					<SheetGroup title="Status">
 						<Row icon="cpu" color="var(--accent)" label="CPU" sub={n ? `${n.threads} × ${n.cpuModel}` : '–'} />
 						<Row icon="activity" color="var(--accent)" label="Load average" trailing={n ? <b>{n.loadAverage.map((x) => x.toFixed(2)).join(', ')}</b> : undefined} />

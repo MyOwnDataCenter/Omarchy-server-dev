@@ -32,7 +32,7 @@ function startFirstError(e: unknown) {
  * Terminal is the connector shell. Desktop is the virtual machine's screen.
  * Files and gauges use the guest's connector when it is installed.
  */
-export type GuestSections = {lead?: ReactNode; files?: ReactNode; apps?: ReactNode; storage?: ReactNode; backups?: ReactNode; folderBackups?: ReactNode; manage?: ReactNode}
+export type GuestSections = {lead?: ReactNode; live?: ReactNode; files?: ReactNode; apps?: ReactNode; storage?: ReactNode; backups?: ReactNode; folderBackups?: ReactNode; manage?: ReactNode}
 
 export function GuestLive({machine, onOpenStore, onOpenDesktop, onOpenStorage, onBackups, onOpenTerminal, pin, tabs, inlineLead = false}: {machine: Machine; onOpenStore?: () => void; onOpenDesktop?: () => void; onOpenStorage: (target: {agentId: string; name: string}) => void; onBackups?: () => void; onOpenTerminal?: (agent: {id: string; name: string}, input?: string) => void; pin?: ReactNode; tabs: (sections: GuestSections) => ReactNode; inlineLead?: boolean}) {
 	const swarm = useSwarm()
@@ -121,7 +121,7 @@ export function GuestLive({machine, onOpenStore, onOpenDesktop, onOpenStorage, o
 			</Suspense>
 		)
 	}
-	const lead = (
+	const connect = (
 		<>
 			{swarm.isFetched && !agent && canInstall && (
 				<div className="primary-row">
@@ -135,6 +135,10 @@ export function GuestLive({machine, onOpenStore, onOpenDesktop, onOpenStorage, o
 				</div>
 			)}
 			{swarm.isFetched && !agent && !canInstall && <p className="quiet">This operating system can’t run the connector. It runs on Linux with systemd or Alpine OpenRC.</p>}
+		</>
+	)
+	const gauges = (
+		<>
 			{(metrics || host || machine.diskSizeGb) && <LiveStats metrics={metrics ?? host} temp={typeof metrics?.temp === 'number' ? metrics.temp : null} diskSizeGb={machine.diskSizeGb ?? null} machineName={machine.name} />}
 			<MachineSeen
 				online={running}
@@ -151,12 +155,19 @@ export function GuestLive({machine, onOpenStore, onOpenDesktop, onOpenStorage, o
 			)}
 		</>
 	)
+	const lead = (
+		<>
+			{connect}
+			{gauges}
+		</>
+	)
 	const folderBackupRow =
 		agent && agentMay(agent, 'backup') ? (
 			<Row icon="history" color="var(--green)" label="Folder backups" sub="Folders on this virtual machine, on a schedule" onClick={() => (haptic(8), setFolderBackups(true))} />
 		) : null
 	const sections: GuestSections = {
-		lead: inlineLead ? lead : undefined,
+		lead: inlineLead ? connect : undefined,
+		live: inlineLead ? gauges : undefined,
 		files:
 			live && agent && agentMay(agent, 'files') ? (
 				<Suspense fallback={<div className="skeleton" style={{height: 180, borderRadius: 16}} />}>

@@ -39,6 +39,7 @@ import {useDesktop} from '../desktop/Desktop'
 import {BackupsSection} from '../machines/page/BackupsSection'
 import {FilesSection} from '../machines/page/FilesSection'
 import {MachinePage} from '../machines/page/MachinePage'
+import {Readings} from '../machines/page/Readings'
 import {featuresFor, type FeatureId, type MachineCaps, type PowerActionId} from '../machines/page/features'
 import {ComputerBackups} from '../backups'
 import {Row, Sheet, SheetHeader, StatChip, StatusPill, Switch, bytes, duration, haptic, useConfirm, useToast} from '../ui'
@@ -735,11 +736,12 @@ export function ComputerMachinePage({
 		else if (id === 'shutdown') void power('shutdown', `Shut down ${a.name}?`, 'Anything open on it closes and the computer powers off.', 'Shut down', `Shutting down ${a.name}…`)()
 	}
 	const hostOnly = (id: string) => tabs.find((item) => item.id === id)?.body
+	const reach = reachLabel('computer', a.online)
 	return (
 		<MachinePage
 			kind="computer"
 			name={a.name}
-			status={reachLabel('computer', a.online)}
+			status={reach}
 			caps={caps}
 			powerState={!a.online ? 'stopped' : act.isPending ? 'busy' : 'running'}
 			section={current}
@@ -753,9 +755,16 @@ export function ComputerMachinePage({
 			{current === 'summary' ? (
 				<>
 					<DesktopHelp a={a} onTerminal={onTerminal} />
-					{a.online && m && <LiveStats metrics={m} temp={typeof m.temp === 'number' ? m.temp : null} posture={a.info?.posture} machineName={a.name} />}
-					<MachineSeen online={a.online} uptime={m?.uptime} lastSeen={a.lastSeen} />
-					{a.online && <HistorySparklines agentId={a.id} />}
+					<Readings
+						status={reach.label}
+						live={
+							<>
+								{a.online && m && <LiveStats metrics={m} temp={typeof m.temp === 'number' ? m.temp : null} posture={a.info?.posture} machineName={a.name} />}
+								<MachineSeen online={a.online} uptime={m?.uptime} lastSeen={a.lastSeen} />
+							</>
+						}
+						charts={a.online ? <HistorySparklines agentId={a.id} /> : undefined}
+					/>
 					{wake?.enabled && (
 						<button
 							type="button"
