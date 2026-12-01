@@ -190,7 +190,10 @@ test('Update connector is offered for an online connector, including one that is
 
 test('the container page offers Install connector for the owner', async () => {
 	const {readFile} = await import('node:fs/promises')
-	const ui = await readFile(new URL('../web/src/containers/Containers.tsx', import.meta.url), 'utf8')
+	const ui = [
+		await readFile(new URL('../web/src/containers/CreateContainerSheet.tsx', import.meta.url), 'utf8'),
+		await readFile(new URL('../web/src/containers/ContainerDetail.tsx', import.meta.url), 'utf8'),
+	].join('\n')
 	assert.match(ui, /containers\.installConnector/)
 	assert.match(ui, /mutate<\{status: string; message\?: string\}>\('containers\.installConnector', \{name: c\.name, \.\.\.hostInput, username\}\)/)
 	assert.match(ui, /Install connector/)

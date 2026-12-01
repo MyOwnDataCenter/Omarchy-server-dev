@@ -650,7 +650,7 @@ test('Machines → Add offers a computer, a virtual machine, and an LXC containe
 	const manager = await readFile(new URL('../web/src/fleet/MachineManager.tsx', import.meta.url), 'utf8')
 	const menu = manager.slice(manager.indexOf('role="menu"'), manager.indexOf('{newContainer && <NewContainerSheet'))
 	for (const item of ['Add a computer', 'Create a virtual machine', 'Add a container']) assert.match(menu, new RegExp(`>\\s*${item}\\s*<`), item)
-	const ui = await readFile(new URL('../web/src/containers/Containers.tsx', import.meta.url), 'utf8')
+	const ui = await readFile(new URL('../web/src/containers/CreateContainerSheet.tsx', import.meta.url), 'utf8')
 	assert.match(ui, /export function NewContainerSheet[\s\S]*<SetUp [\s\S]*<CreateContainer /)
 })
 

@@ -743,7 +743,10 @@ test('clone and templates stay on the hosting computer and are not copied here',
 })
 
 test('the container page sends sign-in, ports, backups and files to the hosting computer', async () => {
-	const ui = await readFile(new URL('../web/src/containers/Containers.tsx', import.meta.url), 'utf8')
+	const ui = [
+		await readFile(new URL('../web/src/containers/CreateContainerSheet.tsx', import.meta.url), 'utf8'),
+		await readFile(new URL('../web/src/containers/ContainerDetail.tsx', import.meta.url), 'utf8'),
+	].join('\n')
 	assert.doesNotMatch(ui, /Sign-in stays with the image/)
 	assert.match(ui, /rootPassword: password \|\| undefined/)
 	assert.match(ui, /sshKey: sshKey\.trim\(\) \|\| undefined/)

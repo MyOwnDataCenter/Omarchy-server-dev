@@ -169,7 +169,7 @@ test('phone and desktop open a virtual machine and a container on MachinePage', 
 	const machines = readFileSync(new URL('../web/src/screens/Machines.tsx', import.meta.url), 'utf8')
 	const phone = readFileSync(new URL('../web/src/machines/page/PhoneStack.tsx', import.meta.url), 'utf8')
 	const desk = readFileSync(new URL('../web/src/machines/page/DesktopShell.tsx', import.meta.url), 'utf8')
-	const containers = readFileSync(new URL('../web/src/containers/Containers.tsx', import.meta.url), 'utf8')
+	const containers = readFileSync(new URL('../web/src/containers/ContainerDetail.tsx', import.meta.url), 'utf8')
 	assert.match(phone, /aria-label="Back"/)
 	assert.match(phone, /onBack\(\)/)
 	assert.match(phone, /push\(panel/)

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 
 const {showEmbeddedContainerTerminal} = await import('../web/src/containers/startupTerminal.ts')
 
-const page = readFileSync(new URL('../web/src/containers/Containers.tsx', import.meta.url), 'utf8')
+const page = readFileSync(new URL('../web/src/containers/ContainerDetail.tsx', import.meta.url), 'utf8')
 
 test('the in-page terminal is for startup and connector install, and comes down when the page shows the error', () => {
 	assert.equal(showEmbeddedContainerTerminal({status: 'running', job: 'creating'}), true)

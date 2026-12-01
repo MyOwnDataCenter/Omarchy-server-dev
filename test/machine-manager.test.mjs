@@ -424,8 +424,8 @@ test('a joined computer lists and creates its own LXC containers', async () => {
 	assert.match(swarm, /hostId=\{a\.id\}/)
 	assert.match(swarm, /hostName=\{a\.name\}/)
 	assert.match(swarm, /may\(a, 'containers'\)/)
-	const ui = await read('../web/src/containers/Containers.tsx')
-	const panel = ui.slice(ui.indexOf('export function HostContainers'), ui.indexOf('export function NewContainerSheet'))
+	const ui = await read('../web/src/containers/ContainerList.tsx')
+	const panel = ui.slice(ui.indexOf('export function HostContainers'), ui.indexOf('export function ContainerSheet'))
 	assert.ok(panel.length > 0, 'HostContainers')
 	assert.match(panel, /c\.hostId === hostId/)
 	assert.match(panel, /No containers on \{hostName\}/)
@@ -437,11 +437,12 @@ test('a joined computer lists and creates its own LXC containers', async () => {
 })
 
 test('a machine sheet adds an LXC container on that machine, and Machines → Add still asks where', async () => {
-	const ui = await read('../web/src/containers/Containers.tsx')
-	const panel = ui.slice(ui.indexOf('export function ContainersPanel'), ui.indexOf('export function HostContainers'))
+	const list = await read('../web/src/containers/ContainerList.tsx')
+	const panel = list.slice(list.indexOf('export function ContainersPanel'), list.indexOf('export function HostContainers'))
 	assert.ok(panel.length > 0, 'ContainersPanel')
 	assert.match(panel, /lockedHost=\{\{id: SERVER_FLEET_ID, name: serverName\}\}/)
-	const sheet = ui.slice(ui.indexOf('export function NewContainerSheet'), ui.indexOf('export function ContainerSheet'))
+	const ui = await read('../web/src/containers/CreateContainerSheet.tsx')
+	const sheet = ui.slice(ui.indexOf('export function NewContainerSheet'), ui.indexOf('function RemoteContainerSetup'))
 	assert.ok(sheet.length > 0, 'NewContainerSheet')
 	assert.match(sheet, /<CreateContainer /)
 	assert.doesNotMatch(sheet, /lockedHost/)
@@ -451,7 +452,7 @@ test('a machine sheet adds an LXC container on that machine, and Machines → Ad
 })
 
 test('setting up Incus on a joined computer runs the command on that computer', async () => {
-	const ui = await read('../web/src/containers/Containers.tsx')
+	const ui = await read('../web/src/containers/CreateContainerSheet.tsx')
 	const setupAt = ui.indexOf('function SetUp')
 	assert.ok(setupAt > 0)
 	const setup = ui.slice(setupAt, ui.indexOf('const NAME ='))

@@ -50,7 +50,7 @@ test('a connected LXC agent is a container in Files, not an App Store target or 
 	assert.match(swarm, /!isGuestAgent\(a\) && !isContainerAgent\(a\)/)
 	const store = await read('../web/src/screens/Store.tsx')
 	assert.match(store, /!isContainerAgent\(a\)/)
-	const ui = await read('../web/src/containers/Containers.tsx')
+	const ui = [await read('../web/src/containers/ContainerList.tsx'), await read('../web/src/containers/CreateContainerSheet.tsx'), await read('../web/src/containers/ContainerDetail.tsx')].join('\n')
 	assert.doesNotMatch(ui, /openStore/)
 	assert.doesNotMatch(ui, /id: 'apps'/)
 	const connector = await read('../omarchyd/connector.mjs')

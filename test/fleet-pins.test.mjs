@@ -6,7 +6,7 @@ import {removePin, replacePin} from '../web/src/fleet/pins.ts'
 
 const pinButton = readFileSync(new URL('../web/src/fleet/PinButton.tsx', import.meta.url), 'utf8')
 const panels = readFileSync(new URL('../web/src/machines/panels.tsx', import.meta.url), 'utf8')
-const containers = readFileSync(new URL('../web/src/containers/Containers.tsx', import.meta.url), 'utf8')
+const containers = readFileSync(new URL('../web/src/containers/ContainerDetail.tsx', import.meta.url), 'utf8')
 
 const pins = [
 	{kind: 'vm', id: 'abc', computer: 'server'},
