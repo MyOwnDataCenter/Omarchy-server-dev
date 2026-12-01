@@ -16,7 +16,7 @@ test('a backup history row reports whether its results are showing', () => {
 })
 
 test('Take snapshot and Back up now report whether their form is open', () => {
-	const s = src('machines/panels.tsx')
+	const s = src('machines/SnapshotsPanel.tsx') + src('machines/BackupsPanel.tsx')
 	assert.match(s, /onClick=\{\(\) => setTaking\(!taking\)\}[^>]*aria-expanded=\{taking\}/)
 	assert.match(s, /onClick=\{\(\) => setAsking\(!asking\)\}[^>]*aria-expanded=\{asking\}/)
 })

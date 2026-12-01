@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
 
-const lines = readFileSync(new URL('../web/src/machines/panels.tsx', import.meta.url), 'utf8').split('\n')
+const lines = ['SnapshotsPanel.tsx', 'BackupsPanel.tsx', 'HistoryPanel.tsx'].flatMap((name) => readFileSync(new URL(`../web/src/machines/${name}`, import.meta.url), 'utf8').split('\n'))
 const indent = (l) => l.match(/^\t*/)[0]
 
 test('every mx-tr row is a row and its direct children are cells or column headers', () => {

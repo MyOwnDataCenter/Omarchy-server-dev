@@ -1,0 +1,370 @@
+import {useState} from 'react'
+import {useQuery} from '@tanstack/react-query'
+
+import {query, type OsImage} from '../api'
+import {Icon} from '../icons'
+import {haptic, useConfirm} from '../ui'
+import {BUS_LABEL, CACHE_LABEL, CPU_LABEL, NIC_LABEL, VIDEO_LABEL, driveName, mib, useMachineAction, useNode, type Drive, type MachineDetails} from './api'
+import {formatServerDiskGb} from './formatServerDisk'
+import {Actions, Field, PendingBanner, Row, Rows, Toggle, stopped} from './panelKit'
+
+const useIsos = () =>
+	useQuery({
+		queryKey: ['machines.media'],
+		queryFn: async () => {
+			const [local, images] = await Promise.all([query<OsImage[]>('machines.localIsos').catch(() => []), query<(OsImage & {manualSetup?: boolean})[]>('machines.osImages').catch(() => [])])
+			return [...local.map((i) => ({id: i.id, label: `${i.id.slice('local:'.length)}`})), ...images.filter((i) => i.state === 'downloaded' && i.manualSetup === false).map((i) => ({id: i.id, label: `${i.name} ${i.version} (downloaded)`}))]
+		},
+		staleTime: 30_000,
+	})
+
+export function HardwarePanel({d}: {d: MachineDetails}) {
+	const node = useNode(d.id)
+	const action = useMachineAction()
+	const [open, setOpen] = useState<string | null>(null)
+	const h = d.hardware
+	const toggle = (k: string) => (haptic(5), setOpen(open === k ? null : k))
+	const save = (path: string, input: Record<string, unknown>, done: string) => action.mutate({path, input: {id: d.id, ...input}, done}, {onSuccess: () => setOpen(null)})
+	const threads = node.data?.threads ?? 64
+	const maxMem = node.data ? Math.max(512, node.data.memoryTotalMb - 512) : 65536
+	return (
+		<div className="mx-panel">
+			<PendingBanner d={d} />
+			<div className="mx-toolbar">
+				<button type="button" className="btn small" onClick={() => toggle('add-disk')}>
+					<Icon name="plus" size={15} /> Hard disk
+				</button>
+				<button type="button" className="btn small" onClick={() => toggle('add-cd')}>
+					<Icon name="disc" size={15} /> CD/DVD drive
+				</button>
+			</div>
+			{open === 'add-disk' && <AddDisk d={d} onDone={() => setOpen(null)} />}
+			{open === 'add-cd' && (
+				<div className="mx-edit standalone">
+					<p className="muted">Adds an empty CD/DVD drive. {stopped(d) ? '' : `Shut down ${d.name} first.`}</p>
+					<Actions onCancel={() => setOpen(null)} label="Add drive" disabled={!stopped(d)} saving={action.isPending} onSave={() => save('machines.addCdrom', {}, 'CD/DVD drive added')} />
+				</div>
+			)}
+			<Rows>
+				<Row icon="memory" label="Memory" value={mib(h.memoryMb)} open={open === 'memory'} onClick={() => toggle('memory')}>
+					<MemoryEdit value={h.memoryMb} max={maxMem} onCancel={() => setOpen(null)} saving={action.isPending} onSave={(memoryMb) => save('machines.updateHardware', {memoryMb}, `Memory set to ${mib(memoryMb)}`)} />
+				</Row>
+				<Row icon="cpu" label="Processors" value={`${h.sockets * h.cores} (${h.sockets} socket${h.sockets > 1 ? 's' : ''}, ${h.cores} core${h.cores > 1 ? 's' : ''}) [${h.cpuType}]`} open={open === 'cpu'} onClick={() => toggle('cpu')}>
+					<CpuEdit h={h} threads={threads} types={node.data?.cpuTypes ?? ['host', 'host-model', 'max', 'qemu64']} onCancel={() => setOpen(null)} saving={action.isPending} onSave={(v) => save('machines.updateHardware', v, 'Processors updated')} />
+				</Row>
+				<Row icon="settings" label="BIOS" value={h.firmware === 'efi' ? 'OVMF (UEFI)' : 'SeaBIOS'} open={open === 'bios'} onClick={() => toggle('bios')}>
+					<ChoiceEdit
+						value={h.firmware}
+						options={[
+							{id: 'bios', label: 'SeaBIOS (legacy BIOS)'},
+							{id: 'efi', label: 'OVMF (UEFI)'},
+						]}
+						warning="An installed system usually only boots with the firmware it was installed with."
+						onCancel={() => setOpen(null)}
+						saving={action.isPending}
+						onSave={(firmware) => save('machines.updateHardware', {firmware}, 'Firmware changed')}
+					/>
+				</Row>
+				<Row icon="window" label="Display" value={VIDEO_LABEL[h.video] ?? h.video} open={open === 'video'} onClick={() => toggle('video')}>
+					<ChoiceEdit
+						value={h.video}
+						options={(node.data?.videoModels ?? ['vga', 'none']).map((v) => ({id: v, label: VIDEO_LABEL[v] ?? v}))}
+						warning="Only adapters this server’s QEMU has are listed. “None” leaves Desktop blank."
+						onCancel={() => setOpen(null)}
+						saving={action.isPending}
+						onSave={(video) => save('machines.updateHardware', {video}, 'Display changed')}
+					/>
+				</Row>
+				<Row icon="server" label="Machine" value={h.machineType === 'pc' ? 'i440fx' : 'q35'} open={open === 'machine'} onClick={() => toggle('machine')}>
+					<ChoiceEdit
+						value={h.machineType}
+						options={[
+							{id: 'q35', label: 'q35 (modern PCIe, the default)'},
+							{id: 'pc', label: 'i440fx (older PCI, for old systems)'},
+						]}
+						warning="Changing the chipset can make an installed system look for different hardware."
+						onCancel={() => setOpen(null)}
+						saving={action.isPending}
+						onSave={(machineType) => save('machines.updateHardware', {machineType}, 'Machine type changed')}
+					/>
+				</Row>
+				{h.disks.map((x) => (
+					<Row key={x.id} icon={x.device === 'cdrom' ? 'disc' : 'disk'} label={driveName(x)} value={driveValue(x)} open={open === `drive:${x.id}`} onClick={() => toggle(`drive:${x.id}`)}>
+						<DriveEdit d={d} drive={x} onDone={() => setOpen(null)} />
+					</Row>
+				))}
+				<Row icon="network" label="Network device" value={`${NIC_LABEL[h.nic]?.split(' (')[0] ?? h.nic}, ${h.mac}${h.linkDown ? ', disconnected' : ''}`} open={open === 'nic'} onClick={() => toggle('nic')}>
+					<NicEdit h={h} models={node.data?.nicModels ?? ['virtio', 'e1000e', 'e1000', 'rtl8139']} onCancel={() => setOpen(null)} saving={action.isPending} onSave={(v) => save('machines.updateHardware', v, 'Network device updated')} />
+				</Row>
+			</Rows>
+			<p className="muted mx-foot">
+				Changes made while {d.name} runs apply at its next start (Reboot here applies them). Networking is user-mode (passt): the machine shares the server’s address,
+				so use Port forwarding to reach services inside it.
+			</p>
+		</div>
+	)
+}
+const driveValue = (x: Drive) =>
+	x.device === 'cdrom'
+		? `${x.media ?? 'empty'} (${x.bus.toUpperCase()})`
+		: `${x.sizeGb !== null ? `${x.sizeGb} GB` : '–'}, ${BUS_LABEL[x.bus] ?? x.bus}${x.cache !== 'default' ? `, cache ${x.cache}` : ''}${x.discard === false ? '' : ', discard'}`
+
+function MemoryEdit({value, max, onCancel, onSave, saving}: {value: number; max: number; onCancel: () => void; onSave: (mb: number) => void; saving: boolean}) {
+	const [v, setV] = useState(String(value))
+	const n = Number(v)
+	const ok = Number.isInteger(n) && n >= 256 && n <= max
+	return (
+		<>
+			<Field label="Memory (MiB)" hint={`256 to ${max} MiB. ${ok ? `= ${mib(n)}` : ''}`}>
+				<input className="field" inputMode="numeric" value={v} onChange={(e) => setV(e.target.value.replace(/\D/g, '').slice(0, 7))} />
+			</Field>
+			<div className="mx-chips">
+				{[512, 1024, 2048, 4096, 8192, 16384].filter((x) => x <= max).map((x) => (
+					<button type="button" key={x} className={`chip${n === x ? ' on' : ''}`} onClick={() => setV(String(x))}>
+						{mib(x)}
+					</button>
+				))}
+			</div>
+			<Actions onCancel={onCancel} onSave={() => onSave(n)} saving={saving} disabled={!ok || n === value} />
+		</>
+	)
+}
+function CpuEdit({h, threads, types, onCancel, onSave, saving}: {h: MachineDetails['hardware']; threads: number; types: string[]; onCancel: () => void; onSave: (v: {sockets: number; cores: number; cpuType: string}) => void; saving: boolean}) {
+	const [sockets, setSockets] = useState(h.sockets)
+	const [cores, setCores] = useState(h.cores)
+	const [cpuType, setType] = useState(h.cpuType)
+	const ok = sockets * cores <= threads
+	return (
+		<>
+			<div className="mx-grid2">
+				<Field label="Sockets">
+					<select className="field" value={sockets} onChange={(e) => setSockets(Number(e.target.value))}>
+						{[1, 2, 3, 4].map((n) => (
+							<option key={n}>{n}</option>
+						))}
+					</select>
+				</Field>
+				<Field label="Cores per socket">
+					<select className="field" value={cores} onChange={(e) => setCores(Number(e.target.value))}>
+						{Array.from({length: threads}, (_, i) => i + 1).map((n) => (
+							<option key={n}>{n}</option>
+						))}
+					</select>
+				</Field>
+			</div>
+			<Field label="Type" hint={`Total: ${sockets * cores} of the server’s ${threads} threads.`}>
+				<select className="field" value={cpuType} onChange={(e) => setType(e.target.value)}>
+					{types.map((t) => (
+						<option key={t} value={t}>
+							{CPU_LABEL[t] ?? t}
+						</option>
+					))}
+				</select>
+			</Field>
+			{!ok && <p className="mx-warn">More than the server has.</p>}
+			<Actions onCancel={onCancel} onSave={() => onSave({sockets, cores, cpuType})} saving={saving} disabled={!ok} />
+		</>
+	)
+}
+function ChoiceEdit({value, options, warning, onCancel, onSave, saving}: {value: string; options: {id: string; label: string}[]; warning?: string; onCancel: () => void; onSave: (v: string) => void; saving: boolean}) {
+	const [v, setV] = useState(value)
+	return (
+		<>
+			<div className="mx-choices" role="radiogroup">
+				{options.map((o) => (
+					<button type="button" key={o.id} role="radio" aria-checked={v === o.id} className={`mx-choice${v === o.id ? ' on' : ''}`} onClick={() => setV(o.id)}>
+						<i />
+						{o.label}
+					</button>
+				))}
+			</div>
+			{warning && <p className="muted mx-small">{warning}</p>}
+			<Actions onCancel={onCancel} onSave={() => onSave(v)} saving={saving} disabled={v === value} />
+		</>
+	)
+}
+function NicEdit({h, models, onCancel, onSave, saving}: {h: MachineDetails['hardware']; models: string[]; onCancel: () => void; onSave: (v: {nic: string; mac: string; linkDown: boolean}) => void; saving: boolean}) {
+	const [nic, setNic] = useState(h.nic)
+	const [mac, setMac] = useState(h.mac)
+	const [linkDown, setLinkDown] = useState(h.linkDown)
+	const ok = /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(mac) && !(parseInt(mac.slice(0, 2), 16) & 1)
+	const random = () => setMac(`52:54:00:${Array.from({length: 3}, () => Math.floor(Math.random() * 256).toString(16).padStart(2, '0')).join(':')}`)
+	return (
+		<>
+			<Field label="Model">
+				<select className="field" value={nic} onChange={(e) => setNic(e.target.value)}>
+					{models.map((m) => (
+						<option key={m} value={m}>
+							{NIC_LABEL[m] ?? m}
+						</option>
+					))}
+				</select>
+			</Field>
+			<Field label="MAC address">
+				<span className="mx-inline">
+					<input className="field mono" value={mac} onChange={(e) => setMac(e.target.value.toLowerCase().slice(0, 17))} />
+					<button type="button" className="btn small" onClick={random}>
+						New
+					</button>
+				</span>
+			</Field>
+			<Toggle label="Disconnect" note="Like unplugging the network cable." on={linkDown} onChange={setLinkDown} />
+			{!ok && <p className="mx-warn">Enter a unicast MAC address like 52:54:00:12:34:56.</p>}
+			<Actions onCancel={onCancel} onSave={() => onSave({nic, mac, linkDown})} saving={saving} disabled={!ok} />
+		</>
+	)
+}
+function AddDisk({d, onDone}: {d: MachineDetails; onDone: () => void}) {
+	const node = useNode(d.id)
+	const action = useMachineAction()
+	const [size, setSize] = useState('32')
+	const [bus, setBus] = useState('virtio')
+	const [cache, setCache] = useState('default')
+	const [discard, setDiscard] = useState(true)
+	const n = Number(size)
+	const ok = Number.isInteger(n) && n >= 1 && n <= 4096
+	return (
+		<div className="mx-edit standalone">
+			<div className="mx-grid2">
+				<Field label="Size (GB)" hint={node.data?.storage ? `${formatServerDiskGb(node.data.storage.freeGb)} free on the server` : undefined}>
+					<input className="field" inputMode="numeric" value={size} onChange={(e) => setSize(e.target.value.replace(/\D/g, '').slice(0, 4))} />
+				</Field>
+				<Field label="Bus">
+					<select className="field" value={bus} onChange={(e) => setBus(e.target.value)}>
+						{(node.data?.diskBuses ?? ['virtio', 'sata', 'scsi', 'ide']).map((b) => (
+							<option key={b} value={b}>
+								{BUS_LABEL[b] ?? b}
+							</option>
+						))}
+					</select>
+				</Field>
+			</div>
+			<Field label="Cache">
+				<select className="field" value={cache} onChange={(e) => setCache(e.target.value)}>
+					{(node.data?.diskCaches ?? Object.keys(CACHE_LABEL)).map((c) => (
+						<option key={c} value={c}>
+							{CACHE_LABEL[c] ?? c}
+						</option>
+					))}
+				</select>
+			</Field>
+			<Toggle label="Discard" note="Frees space on the server when files are deleted inside the machine (TRIM)." on={discard} onChange={setDiscard} />
+			<p className="muted mx-small">The disk is thin-provisioned: it only takes the space actually written. {stopped(d) ? '' : 'It appears inside the machine after its next start.'}</p>
+			<Actions
+				onCancel={onDone}
+				label="Add disk"
+				saving={action.isPending}
+				disabled={!ok}
+				onSave={() => action.mutate({path: 'machines.addDisk', input: {id: d.id, sizeGb: n, bus, cache, discard}, done: `${n} GB disk added`}, {onSuccess: onDone})}
+			/>
+		</div>
+	)
+}
+function DriveEdit({d, drive, onDone}: {d: MachineDetails; drive: Drive; onDone: () => void}) {
+	const node = useNode(d.id)
+	const action = useMachineAction()
+	const confirm = useConfirm()
+	const isos = useIsos()
+	const [bus, setBus] = useState(drive.bus)
+	const [cache, setCache] = useState(drive.cache)
+	const [discard, setDiscard] = useState(drive.discard !== false)
+	const [size, setSize] = useState(String(Math.ceil((drive.sizeGb ?? 0) + 1)))
+	const [iso, setIso] = useState('')
+	const run = (path: string, input: Record<string, unknown>, done: string) => action.mutate({path, input: {id: d.id, diskId: drive.id, ...input}, done}, {onSuccess: onDone})
+	const remove = async () => {
+		const inside = drive.inMachineFolder && drive.device === 'disk'
+		const ok = await confirm({
+			title: `Remove ${driveName(drive).toLowerCase()}?`,
+			body: inside ? 'The drive is detached and its disk image deleted, with everything on it. This can’t be undone.' : 'The drive is removed from the machine. No file is deleted.',
+			confirm: inside ? 'Remove and delete' : 'Remove',
+			danger: true,
+			icon: 'trash',
+		})
+		if (ok) run('machines.removeDisk', {deleteFile: inside}, 'Drive removed')
+	}
+	if (drive.device === 'cdrom')
+		return (
+			<>
+				<p className="muted mx-small">
+					{drive.role === 'seed'
+						? 'Holds cloud-init’s setup for this machine (edit it under Cloud-Init).'
+						: drive.role === 'answer'
+							? 'Windows Setup’s answer file; removed automatically after the first shutdown.'
+							: `Currently: ${drive.media ?? 'empty'}. Put in one of the .iso files from your Home folder, or a downloaded installer.`}
+				</p>
+				{!drive.role && (
+					<>
+						<Field label="Media">
+							<select className="field" value={iso} onChange={(e) => setIso(e.target.value)}>
+								<option value="">Choose an ISO…</option>
+								{(isos.data ?? []).map((i) => (
+									<option key={i.id} value={i.id}>
+										{i.label}
+									</option>
+								))}
+							</select>
+						</Field>
+						<div className="mx-actions">
+							{drive.media && (
+								<button type="button" className="btn small" disabled={action.isPending} onClick={() => run('machines.setMedia', {iso: null}, 'Ejected')}>
+									Eject
+								</button>
+							)}
+							<button type="button" className="btn small primary" disabled={!iso || action.isPending} onClick={() => run('machines.setMedia', {iso}, 'Media inserted')}>
+								Insert
+							</button>
+						</div>
+					</>
+				)}
+				<div className="mx-actions left">
+					<button type="button" className="btn small danger" disabled={!stopped(d) || action.isPending} onClick={remove} title={stopped(d) ? undefined : `Shut down ${d.name} first`}>
+						<Icon name="trash" size={14} /> Remove drive
+					</button>
+				</div>
+			</>
+		)
+	const n = Number(size)
+	return (
+		<>
+			<div className="mx-grid2">
+				<Field label="Bus">
+					<select className="field" value={bus} onChange={(e) => setBus(e.target.value as Drive['bus'])}>
+						{(node.data?.diskBuses ?? ['virtio', 'sata', 'scsi', 'ide']).map((b) => (
+							<option key={b} value={b}>
+								{BUS_LABEL[b] ?? b}
+							</option>
+						))}
+					</select>
+				</Field>
+				<Field label="Cache">
+					<select className="field" value={cache} onChange={(e) => setCache(e.target.value)}>
+						{(node.data?.diskCaches ?? Object.keys(CACHE_LABEL)).map((c) => (
+							<option key={c} value={c}>
+								{CACHE_LABEL[c] ?? c}
+							</option>
+						))}
+					</select>
+				</Field>
+			</div>
+			<Toggle label="Discard" note="TRIM: give freed space back to the server." on={discard} onChange={setDiscard} />
+			{bus !== drive.bus && <p className="mx-warn">An installed system may not find its disk on a different bus (Windows especially).</p>}
+			<Actions onCancel={onDone} saving={action.isPending} disabled={bus === drive.bus && cache === drive.cache && discard === (drive.discard !== false)} onSave={() => run('machines.updateDisk', {bus, cache, discard}, 'Disk updated')} />
+			<hr className="mx-hr" />
+			<Field label="Resize to (GB)" hint={`Disks only grow. Now ${drive.sizeGb ?? '?'} GB; ${d.state === 'running' ? 'grows live, then extend the partition inside the machine.' : 'extend the partition inside the machine afterwards.'}`}>
+				<span className="mx-inline">
+					<input className="field" inputMode="numeric" value={size} onChange={(e) => setSize(e.target.value.replace(/\D/g, '').slice(0, 4))} />
+					<button type="button" className="btn small" disabled={!(n > (drive.sizeGb ?? 0) && n <= 4096) || action.isPending} onClick={() => run('machines.resizeDisk', {sizeGb: n}, `Disk is now ${n} GB`)}>
+						Resize
+					</button>
+				</span>
+			</Field>
+			<div className="mx-actions left">
+				<button type="button" className="btn small danger" disabled={!stopped(d) || action.isPending} onClick={remove} title={stopped(d) ? undefined : `Shut down ${d.name} first`}>
+					<Icon name="trash" size={14} /> Remove disk
+				</button>
+				{!stopped(d) && <span className="muted mx-small">Shut down to remove.</span>}
+			</div>
+		</>
+	)
+}
+

@@ -33,7 +33,11 @@ test('server disk GiB is decimal, so a tebibyte reads 1 TB', () => {
 })
 
 test('the machine panels filter the hour, dash a stopped CPU, and format server disk', async () => {
-	const src = await readFile(new URL('../web/src/machines/panels.tsx', import.meta.url), 'utf8')
+	const src = [
+		await readFile(new URL('../web/src/machines/panelKit.tsx', import.meta.url), 'utf8'),
+		await readFile(new URL('../web/src/machines/SummaryPanel.tsx', import.meta.url), 'utf8'),
+		await readFile(new URL('../web/src/machines/HardwarePanel.tsx', import.meta.url), 'utf8'),
+	].join('\n')
 	assert.match(src, /pointsInLastHour\(/)
 	assert.match(src, /cpuStatusText\(/)
 	assert.match(src, /formatServerDiskGb\(node\.data\.storage\.freeGb\)/)
@@ -46,6 +50,6 @@ test('memory status shows only the size while the machine is not running', async
 	assert.equal(memoryStatusText(false, {memMb: 900}, 2048, fmt), '2048 MiB')
 	assert.equal(memoryStatusText(true, {memMb: 900}, 2048, fmt), '900 MiB of 2048 MiB')
 	assert.equal(memoryStatusText(true, null, 2048, fmt), '2048 MiB')
-	const src = await readFile(new URL('../web/src/machines/panels.tsx', import.meta.url), 'utf8')
+	const src = await readFile(new URL('../web/src/machines/SummaryPanel.tsx', import.meta.url), 'utf8')
 	assert.match(src, /memoryStatusText\(/)
 })

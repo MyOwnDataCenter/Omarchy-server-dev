@@ -28,8 +28,8 @@ test('a spinner named "Loading" is a status, because a plain span cannot carry a
 test('buttons that swap their text for a spinner keep the text for screen readers', () => {
 	const read = (p) => readFileSync(ROOT + p, 'utf8')
 	const cases = [
-		['machines/panels.tsx', /<span className="spinner" \/><span className="sr-only">\{label\}<\/span>/],
-		['machines/panels.tsx', /<span className="spinner" \/><span className="sr-only">Regenerate image<\/span>/],
+		['machines/panelKit.tsx', /<span className="spinner" \/><span className="sr-only">\{label\}<\/span>/],
+		['machines/CloudInitPanel.tsx', /<span className="spinner" \/><span className="sr-only">Regenerate image<\/span>/],
 		['Console.tsx', /<span className="spinner" \/><span className="sr-only">Sign in to the desktop<\/span>/],
 		['swarm/Swarm.tsx', /<span className="spinner" \/><span className="sr-only">Install<\/span>/],
 		['screens/Settings.tsx', /<span className="spinner" \/><span className="sr-only">Finish signing in<\/span>/],

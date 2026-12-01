@@ -203,7 +203,7 @@ test('the screens call the decision helpers', async () => {
 	assert.match(storage, /storageDrivesView\(/)
 	assert.match(storage, /storageStatusMessage\(/)
 	assert.match(storage, /poolsProblem/)
-	const panels = await read('../web/src/machines/panels.tsx')
+	const panels = await read('../web/src/machines/BackupsPanel.tsx')
 	assert.match(panels, /backupListView\(/)
 	const more = await read('../web/src/screens/More.tsx')
 	const personalize = await read('../web/src/desktop/Personalize.tsx')

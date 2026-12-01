@@ -98,7 +98,7 @@ test('#201: port forwarding tracks ports across all machines and resets form onl
 })
 
 test('#208: flipping an Options switch leaves open Name and Start order editors intact', async () => {
-	const src = await readFile(new URL('../web/src/machines/panels.tsx', import.meta.url), 'utf8')
+	const src = await readFile(new URL('../web/src/machines/OptionsPanel.tsx', import.meta.url), 'utf8')
 	const block = src.match(/export function OptionsPanel[\s\S]*?\n\}\nconst bootName/)?.[0] ?? ''
 	assert.ok(block.length > 0, 'OptionsPanel found')
 	const flagBlock = block.match(/const flag = [\s\S]*?\n\t\)/)?.[0] ?? ''
