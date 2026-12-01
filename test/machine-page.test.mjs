@@ -1,5 +1,7 @@
 // The shared machine feature map: one order, one icon, and the power buttons each kind can show.
+// The page test reads MachinePage.tsx as text, the same way test/backups-ui.test.mjs reads a source file.
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
 
 import {FEATURE_ORDER, FEATURES, POWER, featuresFor, powerFor} from '../web/src/machines/page/features.ts'
@@ -116,4 +118,44 @@ test('powerFor follows the power table and never offers hibernate off a virtual 
 			assert.equal(powerFor(kind, state, allCaps).includes('hibernate'), false)
 		}
 	}
+})
+
+test('the machine page puts feature tabs above the section and takes power labels from the map', () => {
+	const src = readFileSync(new URL('../web/src/machines/page/MachinePage.tsx', import.meta.url), 'utf8')
+	assert.match(src, /export function MachinePage/)
+	assert.match(src, /FEATURES\[id\]\.label/)
+	assert.match(src, /POWER\[id\]\.label/)
+	assert.match(src, /featuresFor\(kind,\s*caps\)/)
+	assert.match(src, /powerFor\(kind,\s*powerState,\s*caps\)/)
+	assert.match(src, /includes\(section\)/)
+	assert.match(src, /onSection\(/)
+	assert.match(src, /onPower\(/)
+	assert.match(src, /power\.length > 0 &&/)
+	const nameAt = src.indexOf('{name}')
+	const powerAt = src.indexOf('POWER[id].label')
+	const terminalAt = src.indexOf('Terminal')
+	const tabsAt = src.indexOf('role="tablist"')
+	const childrenAt = src.indexOf('{children}')
+	assert.ok(nameAt !== -1 && powerAt > nameAt, 'header is above the power group')
+	assert.ok(terminalAt > powerAt, 'the terminal row is below the power group')
+	assert.ok(tabsAt > terminalAt, 'the tab strip is below the terminal row')
+	assert.ok(childrenAt > tabsAt, 'the tab strip markup is above the section slot')
+	const powerRegion = src.slice(powerAt - 500, powerAt)
+	assert.match(powerRegion, /flexWrap:\s*'wrap'/)
+	const tabRegion = src.slice(src.indexOf('segmented glass'), childrenAt)
+	assert.match(tabRegion, /segmented glass/)
+	assert.match(tabRegion, /role="tablist"/)
+	assert.match(tabRegion, /aria-selected/)
+	assert.match(tabRegion, /overflowX:\s*'auto'/)
+	assert.match(tabRegion, /gridAutoColumns:\s*'max-content'/)
+	assert.match(tabRegion, /whiteSpace:\s*'nowrap'/)
+	assert.doesNotMatch(tabRegion, /flexWrap:\s*'wrap'/)
+	assert.doesNotMatch(tabRegion, /aria-pressed/)
+	assert.equal(src.includes('FilterBar'), false)
+	assert.equal(src.includes('Reboot'), false)
+	assert.equal(src.includes('Force stop'), false)
+	assert.equal(src.includes('Shutdown'), false)
+	assert.match(src, /desktop\?:/)
+	assert.match(src, /\{desktop && \([\s\S]*?\bDesktop\b/)
+	assert.doesNotMatch(src, /aria-pressed/)
 })
