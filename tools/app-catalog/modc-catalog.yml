@@ -1,0 +1,82 @@
+# Copy to MyOwnDataCenter/Modc-app-store as .github/workflows/catalog.yml.
+#
+# Once a day: find self-hosted apps on GitHub (awesome-selfhosted's list and the "self-hosted" topic)
+# that aren't in the official store, Runtipi or Modc yet, start each one to check its web page answers,
+# and open (or refresh) one pull request with the new and updated listings. The validator runs on it
+# like on any submission. Set the repository variable CATALOG_AUTO_MERGE to "true" to merge it by
+# itself once the checks pass; otherwise a maintainer merges it.
+name: Catalog
+
+on:
+  schedule:
+    - cron: '17 7 * * *' # 07:17 UTC, once a day
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: New apps to add at most
+        default: '25'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: catalog
+  cancel-in-progress: false
+
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: MyOwnDataCenter/server
+          path: .server
+      - uses: actions/checkout@v4
+        with:
+          repository: MyOwnDataCenter/app-store
+          path: .official
+      - uses: actions/checkout@v4
+        with:
+          repository: runtipi/runtipi-appstore
+          path: .runtipi
+      - uses: actions/checkout@v4
+        with:
+          repository: awesome-selfhosted/awesome-selfhosted-data
+          path: .awesome
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # The catalog needs only the yaml package from the server's code.
+      - run: mkdir -p .server/node_modules && cp -r node_modules/yaml .server/node_modules/
+      - name: Find new apps
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >
+          node .server/tools/app-catalog/build.mjs --store . --official .official --runtipi .runtipi
+          --awesome .awesome --github --min-stars 200 --limit ${{ inputs.limit || '25' }} --smoke
+      - name: Check every app
+        run: node scripts/validate.mjs --official .official
+      - name: Open or refresh the pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AUTO_MERGE: ${{ vars.CATALOG_AUTO_MERGE }}
+        run: |
+          git add -A -- . ':!.server' ':!.official' ':!.runtipi' ':!.awesome'
+          if git diff --cached --quiet; then echo "Nothing new today."; exit 0; fi
+          git config user.name "modc-catalog[bot]"
+          git config user.email "modc-catalog@users.noreply.github.com"
+          git switch -c catalog
+          git commit -q -F .catalog/last-run.md
+          git push -f origin catalog
+          title="Catalog: $(sed -n 3p .catalog/last-run.md)"
+          if gh pr view catalog --json state -q .state 2>/dev/null | grep -q OPEN; then
+            gh pr edit catalog --title "$title" --body-file .catalog/last-run.md
+          else
+            gh pr create --head catalog --base main --title "$title" --body-file .catalog/last-run.md
+          fi
+          if [ "$AUTO_MERGE" = "true" ]; then gh pr merge catalog --auto --merge; fi
