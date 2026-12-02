@@ -63,6 +63,7 @@ export function createSampler({
 	const lastAt = {}
 	const pending = new Set()
 	let snap = emptySnapshot()
+	let history = []
 	let lastBreakdown = {apps: [], machines: []}
 	let timer = null
 	let inflight = null
@@ -113,12 +114,43 @@ export function createSampler({
 		job(sample('battery', (v) => (snap.battery = v)))
 		job(sample('disk', (v) => (snap.disk = v)))
 		job(sample('uptime', (v) => (snap.uptime = v)))
+		job(sample('net', (v) => (snap.net = v)))
 		const gpuJob = sample('gpu', (v) => (snap.gpu = v))
 		if (jobs.length) await Promise.all(jobs)
 		applyBreakdown()
 		if (gpuJob && waitGpu) await gpuJob
 		else if (gpuJob) void gpuJob
+		noteHistory()
 		return snap
+	}
+
+	// One hour and one day of the readings the machine page charts. A point is kept about every 10 seconds.
+	function noteHistory() {
+		const cpu = snap.cpu
+		if (!cpu || typeof cpu.totalUsed !== 'number') return
+		const t = now()
+		const last = history.at(-1)
+		if (last && t - last.t < 10_000) return
+		const mem = snap.memory
+		const disk = snap.disk
+		const memPct = mem && mem.size > 0 ? Math.round((1000 * mem.totalUsed) / mem.size) / 10 : null
+		const diskTotal = disk ? disk.totalUsed + disk.available : 0
+		const diskPct = disk && diskTotal > 0 && !disk.measuring ? Math.round((1000 * disk.totalUsed) / diskTotal) / 10 : null
+		history.push({
+			t,
+			cpu: cpu.totalUsed,
+			memPct,
+			diskPct,
+			netRx: snap.net?.rx ?? null,
+			netTx: snap.net?.tx ?? null,
+		})
+		const cutoff = t - 26 * 3600_000
+		if (history.length > 3000) history = history.filter((p) => p.t >= cutoff)
+	}
+
+	function historyOf(range) {
+		const span = range === '24h' ? 24 * 3600_000 : 3600_000
+		return history.filter((p) => p.t >= now() - span)
 	}
 
 	function pause() {
@@ -180,5 +212,5 @@ export function createSampler({
 		pause()
 	}
 
-	return {tick, snapshot, get, start, stop}
+	return {tick, snapshot, get, start, stop, history: historyOf}
 }

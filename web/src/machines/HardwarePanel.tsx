@@ -110,7 +110,7 @@ export function HardwarePanel({d}: {d: MachineDetails}) {
 			</div>
 			<p className="muted mx-foot">Hardware-level options apply at the machine’s next start.</p>
 			<p className="muted mx-foot">
-				Changes made while {d.name} runs apply at its next start (Reboot here applies them). Networking is user-mode (passt): the machine shares the server’s address,
+				Changes made while {d.name} runs apply at its next start (Restart here applies them). Networking is user-mode (passt): the machine shares the server’s address,
 				so use Port forwarding to reach services inside it.
 			</p>
 		</div>

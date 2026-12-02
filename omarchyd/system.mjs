@@ -457,6 +457,40 @@ export async function deviceName() {
 	return os.hostname()
 }
 
+// Bytes per second across every interface except loopback, from /proc/net/dev.
+// The first sample has no rate yet.
+let lastNet = null
+export function forgetNet() {
+	lastNet = null
+}
+export function ratesFromNetDev(text, prev, t) {
+	let rx = 0
+	let tx = 0
+	let seen = false
+	for (const line of String(text).split('\n').slice(2)) {
+		const parts = line.split(':')
+		if (parts.length < 2) continue
+		const name = parts[0].trim()
+		if (!name || name === 'lo') continue
+		const n = parts[1].trim().split(/\s+/).map(Number)
+		if (n.length < 9 || !Number.isFinite(n[0]) || !Number.isFinite(n[8])) continue
+		seen = true
+		rx += n[0]
+		tx += n[8]
+	}
+	if (!seen) return {rx: null, tx: null, mark: prev}
+	const mark = {t, rx, tx}
+	if (!prev || t <= prev.t || rx < prev.rx || tx < prev.tx) return {rx: null, tx: null, mark}
+	const secs = (t - prev.t) / 1000
+	return {rx: Math.round((rx - prev.rx) / secs), tx: Math.round((tx - prev.tx) / secs), mark}
+}
+export async function networkRates({readText = read, now = Date.now} = {}) {
+	const text = await readText('/proc/net/dev')
+	const out = ratesFromNetDev(text, lastNet, now())
+	if (out.mark) lastNet = out.mark
+	return {rx: out.rx, tx: out.tx}
+}
+
 export async function osRelease() {
 	const lines = Object.fromEntries(
 		(await read('/etc/os-release'))

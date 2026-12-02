@@ -257,6 +257,7 @@ export async function startOmarchyd({port = 2021, host = '127.0.0.1', dataDir, t
 			battery: () => system.batteryUsage(),
 			disk: () => system.diskUsage(home, {dataDir}),
 			uptime: async () => Math.round(os.uptime()),
+			net: () => system.networkRates(),
 			breakdown: async () => {
 				try {
 					apps.refreshUsage?.()
@@ -375,6 +376,7 @@ export async function startOmarchyd({port = 2021, host = '127.0.0.1', dataDir, t
 			},
 		},
 		'system.stats': {kind: 'query', run: () => sampler.get()},
+		'system.history': {kind: 'query', run: (input) => ({range: input?.range === '24h' ? '24h' : '1h', points: sampler.history(input?.range)})},
 		'system.uptime': {kind: 'query', run: async () => (await sampler.get()).uptime},
 		'system.cpuUsage': {kind: 'query', run: async () => (await sampler.get()).cpu},
 		'system.memoryUsage': {kind: 'query', run: async () => (await sampler.get()).memory},

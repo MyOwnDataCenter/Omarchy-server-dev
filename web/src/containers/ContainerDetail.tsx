@@ -12,6 +12,8 @@ import {Icon} from '../icons'
 import {isOwner} from '../isOwner'
 import {BackupsSection} from '../machines/page/BackupsSection'
 import {FilesSection} from '../machines/page/FilesSection'
+import {AddressList, AgentHourly, HourlyCharts, type HourPoint} from '../machines/page/HourlyCharts'
+import {ExtraDisks, LiveBand, LiveFacts} from '../machines/page/liveBand'
 import {MachinePage} from '../machines/page/MachinePage'
 import {NetworkSection} from '../machines/page/NetworkSection'
 import {OptionsSection} from '../machines/page/OptionsSection'
@@ -20,8 +22,9 @@ import {autostartHint} from '../machines/page/sections'
 import type {FeatureId, MachineCaps, MachinePowerState, PowerActionId} from '../machines/page/features'
 import {NixosConfigPanel} from '../nixos/NixosConfigPanel'
 import {containerAgent, linuxConnectorOs} from '../swarm/guestLink'
-import {agentMay, ConnectorControls, useSwarm} from '../swarm/Swarm'
-import {Group, PortalRoot, Row, Sheet, SheetHeader, Spark, StatusPill, haptic, useConfirm, useToast} from '../ui'
+import {agentMay, ConnectorControls, useSwarm, type Agent} from '../swarm/Swarm'
+import type {SwarmMetrics} from '../swarm/gauges'
+import {Group, PortalRoot, Row, Sheet, SheetHeader, StatusPill, haptic, useConfirm, useToast} from '../ui'
 import {nameProblemOf, SwitchRow, TextField} from './CreateContainerSheet'
 import {bytes, containerPill, osColor, osLabel, useContainerAction, type Backup, type Container, type Stats} from './containerModel'
 import {showEmbeddedContainerTerminal} from './startupTerminal'
@@ -65,24 +68,54 @@ function EmbeddedConsole({name, hostId, onFull}: {name: string; hostId?: string;
 	)
 }
 
-function Graphs({c}: {c: Container}) {
-	const stats = useQuery({queryKey: ['containers.stats'], queryFn: () => query<Stats>('containers.stats'), refetchInterval: 5000, enabled: c.status === 'running'})
+function limitBytes(text: string | null): number | null {
+	const m = /^(\d+(?:\.\d+)?)\s*(B|KB|MB|GB|KiB|MiB|GiB)?$/i.exec((text ?? '').trim())
+	if (!m) return null
+	const n = Number(m[1])
+	if (!Number.isFinite(n) || n <= 0) return null
+	const unit = (m[2] ?? 'B').toLowerCase()
+	const mul: Record<string, number> = {b: 1, kb: 1000, mb: 1e6, gb: 1e9, kib: 1024, mib: 1024 ** 2, gib: 1024 ** 3}
+	const size = mul[unit]
+	return size ? n * size : null
+}
+
+function useContainerLive(c: Container, agent: Agent | undefined) {
+	const running = c.status === 'running'
+	const linked = !!(agent?.online && agent.metrics)
+	const stats = useQuery({queryKey: ['containers.stats'], queryFn: () => query<Stats>('containers.stats'), refetchInterval: 5000, enabled: running && !linked})
 	const s = stats.data?.[c.name]
-	if (c.status !== 'running') return null
-	const card = (label: string, value: string, series: number[], color: string, max?: number) => (
-		<div className="glass" style={{padding: '10px 12px', display: 'grid', gap: 4, minWidth: 0}}>
-			<span className="muted" style={{fontSize: 12}}>{label}</span>
-			<b>{value}</b>
-			<Spark series={series} color={color} label={`${label} over the last few minutes`} max={max} />
-		</div>
-	)
-	const net = s ? s.rxKBs.map((r, i) => r + (s.txKBs[i] ?? 0)) : []
-	return (
-		<div style={{display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10}}>
-			{card('CPU', s?.cpu.length ? `${s.cpu.at(-1)}%` : '…', s?.cpu ?? [], 'var(--blue)', 100)}
-			{card('Network', net.length ? `↓ ${s!.rxKBs.at(-1)} · ↑ ${s!.txKBs.at(-1)} KB/s` : '…', net, 'var(--green)', Math.max(64, ...net))}
-		</div>
-	)
+	const memTotal = limitBytes(c.memory)
+	const memUsed = c.memoryUsedGiB != null ? c.memoryUsedGiB * 1024 ** 3 : null
+	const cpu = s?.cpu.length ? s.cpu.at(-1) : null
+	const incus: SwarmMetrics | null = !linked && running && (typeof cpu === 'number' || (memUsed != null && memTotal != null)) ? {cpu: typeof cpu === 'number' ? cpu : null, cores: c.cpus ?? undefined, mem: memUsed != null && memTotal != null ? {used: memUsed, total: memTotal} : null} : null
+	const metrics = linked ? agent?.metrics : incus
+	const lastRx = s?.rxKBs.at(-1)
+	const lastTx = s?.txKBs.at(-1)
+	const started = c.startedAt ? Date.parse(c.startedAt) : Number.NaN
+	const lastSeen = agent?.lastSeen ?? null
+	const uptime = linked && agent?.metrics?.uptime != null ? agent.metrics.uptime : running && Number.isFinite(started) ? Math.max(0, (Date.now() - started) / 1000) : null
+	const rx = linked ? agent?.metrics?.net?.rx : running && typeof lastRx === 'number' ? lastRx * 1024 : null
+	const tx = linked ? agent?.metrics?.net?.tx : running && typeof lastTx === 'number' ? lastTx * 1024 : null
+	return {
+		gauges: <LiveBand metrics={metrics} temp={linked && typeof agent?.metrics?.temp === 'number' ? agent.metrics.temp : null} posture={agent?.info?.posture ?? null} machineName={c.name} showStats={running && !!metrics} />,
+		facts: <LiveFacts online={running} uptime={uptime} lastSeen={lastSeen} rx={rx} tx={tx} address={<AddressList addresses={c.addresses.map((a) => a.address)} />} />,
+	}
+}
+
+function IncusCharts({name, running}: {name: string; running: boolean}) {
+	const stats = useQuery({queryKey: ['containers.stats'], queryFn: () => query<Stats>('containers.stats'), refetchInterval: 5000, enabled: running})
+	const s = stats.data?.[name]
+	const n = s?.cpu.length ?? 0
+	const points: HourPoint[] = (s?.cpu ?? []).map((cpu, i) => ({
+		t: s?.t?.[i] ?? Date.now() - (n - 1 - i) * 4000,
+		cpu,
+		mem: s?.memPct?.[i] ?? null,
+		netRx: typeof s?.rxKBs[i] === 'number' ? s.rxKBs[i] * 1024 : null,
+		netTx: typeof s?.txKBs[i] === 'number' ? s.txKBs[i] * 1024 : null,
+		disk: s?.diskPct?.[i] ?? null,
+	}))
+	if (!running && points.length === 0) return null
+	return <HourlyCharts points={points} />
 }
 
 function Resources({c, busy, run}: {c: Container; busy: boolean; run: (path: string, done?: string, extra?: Record<string, unknown>) => void}) {
@@ -194,7 +227,7 @@ export function ContainerDetail({c, all, onBack, onOpen, page = false, headerBac
 	const [installUser, setInstallUser] = useState('')
 	const [installing, setInstalling] = useState(false)
 	const [agentTerm, setAgentTerm] = useState<string | null>(null)
-	const [folderBackups, setFolderBackups] = useState(false)
+	const live = useContainerLive(c, agent)
 	const pill = containerPill(c)
 	const busy = action.isPending || pill.kind === 'busy' || installing || c.job === 'installing connector'
 	const hostInput = c.hostId && c.hostId !== SERVER_FLEET_ID ? {hostId: c.hostId} : {}
@@ -327,14 +360,14 @@ export function ContainerDetail({c, all, onBack, onOpen, page = false, headerBac
 				)
 			) : (
 				<>
-					{canInstall && (
+					{!page && canInstall && (
 						<div className="primary-row">
 							<button type="button" className="btn primary" disabled={busy} onClick={() => setAskUser(true)}>
 								{busy ? <span className="spinner" /> : <Icon name="plus" size={20} />} Install connector
 							</button>
 						</div>
 					)}
-					{owner && c.status === 'running' && !agent && !linux && swarm.isFetched && (
+					{!page && owner && c.status === 'running' && !agent && !linux && swarm.isFetched && (
 						<p className="quiet">This operating system can’t run the connector. It runs on Linux with systemd or Alpine OpenRC.</p>
 					)}
 					{!page && agent && (
@@ -393,11 +426,12 @@ export function ContainerDetail({c, all, onBack, onOpen, page = false, headerBac
 						onTab={setTab}
 						tabs={[
 							{id: 'summary', label: 'Summary', body: (<div className="ct-col" style={{display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12, minWidth: 0}}>
+					{agent?.online ? <AgentHourly agentId={agent.id} /> : <IncusCharts name={c.name} running={c.status === 'running'} />}
+					{agent?.online && agent.metrics?.disks ? <ExtraDisks disks={agent.metrics.disks} /> : null}
 					<Resources key={`${c.cpus}-${c.memory}-${c.disk}-${c.cpuAllowance}-${c.cpuPriority}-${c.swap}`} c={c} busy={busy} run={run} />
 							</div>)},
 							{id: 'network', label: 'Network', body: (
 					<NetworkSection
-						addresses={c.addresses.map((a) => a.address)}
 						footer={remoteHost ? `Opens a port on ${hostLabel}, the computer that hosts this container, and passes it through. Only the ports listed here are reachable from outside that computer.` : 'Opens a port on this server to your home network and passes it to the container. Only the ports listed here are reachable from outside the server.'}
 						rows={c.ports.map((p) => ({
 							id: `${p.protocol}-${p.hostPort}`,
@@ -438,18 +472,16 @@ export function ContainerDetail({c, all, onBack, onOpen, page = false, headerBac
 						onDelete={(snapshot) => void confirm({title: `Delete snapshot ${snapshot}?`, body: 'This can’t be undone.', confirm: 'Delete', danger: true, icon: 'alert'}).then((ok) => ok && run('containers.deleteSnapshot', 'Snapshot deleted', {snapshot}))}
 					/>
 							)},
-							{id: 'backup', label: 'Backup', body: folderBackups && agent ? (
-					<Suspense fallback={<div className="skeleton" style={{height: 180, borderRadius: 16}} />}>
-						<ComputerBackups id={agent.id} name={c.name} onClose={() => setFolderBackups(false)} />
-					</Suspense>
-							) : (
+							{id: 'backup', label: 'Backup', body: (
 					<Backups
 						c={c}
 						busy={busy}
 						all={all}
 						folderBackups={
 							agent && agentMay(agent, 'backup') ? (
-								<Row icon="history" color="var(--green)" label="Folder backups" sub="Folders on this container, on a schedule" onClick={() => (haptic(8), setFolderBackups(true))} />
+								<Suspense fallback={<div className="skeleton" style={{height: 180, borderRadius: 16}} />}>
+									<ComputerBackups id={agent.id} name={c.name} onClose={() => setTab('backup')} chrome="bare" />
+								</Suspense>
 							) : undefined
 						}
 					/>
@@ -510,6 +542,8 @@ export function ContainerDetail({c, all, onBack, onOpen, page = false, headerBac
 							delay: String(c.bootDelay),
 							hint: autostartHint('container') ?? '',
 							delayLabel: 'Delay (s)',
+							orderMax: 100,
+							delayMax: 600,
 							disabled: busy,
 							onToggle: (autostart) => run('containers.setOptions', autostart ? `${c.name} starts with the server` : `${c.name} stays off after a restart`, {autostart}),
 							onSaveOrder: (order, delay) => run('containers.setOptions', 'Saved', {bootOrder: Number(order || 0), bootDelay: Number(delay || 0)}),
@@ -589,7 +623,19 @@ export function ContainerDetail({c, all, onBack, onOpen, page = false, headerBac
 				onPower={onContainerPower}
 				terminal={{enabled: c.status === 'running', onOpen: () => (agent?.online && agentMay(agent, 'terminal') ? setAgentTerm('') : setTerm('console'))}}
 				pin={<PinButton pin={pin} name={c.name} />}
-				stats={c.status === 'running' ? <Graphs c={c} /> : undefined}
+				install={
+					canInstall ? (
+						<div className="primary-row">
+							<button type="button" className="btn primary" disabled={busy} onClick={() => setAskUser(true)}>
+								{busy ? <span className="spinner" /> : <Icon name="plus" size={20} />} Install connector
+							</button>
+						</div>
+					) : owner && c.status === 'running' && !agent && !linux && swarm.isFetched ? (
+						<p className="quiet">This operating system can’t run the connector. It runs on Linux with systemd or Alpine OpenRC.</p>
+					) : undefined
+				}
+				stats={live.gauges}
+				facts={live.facts}
 				onBack={headerBack ? onBack : undefined}
 			>
 				{frame}

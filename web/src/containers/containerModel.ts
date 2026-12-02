@@ -39,7 +39,7 @@ export type Container = {
 export type Distro = {os: string; name: string; releases: {alias: string; release: string; description: string}[]}
 export type Template = {alias: string; name: string; os: string; release: string; size: number; from: string}
 export type Backup = {file: string; name: string; createdAt: string; size: number}
-export type Stats = Record<string, {cpu: number[]; rxKBs: number[]; txKBs: number[]}>
+export type Stats = Record<string, {cpu: number[]; rxKBs: number[]; txKBs: number[]; t?: number[]; memPct?: Array<number | null>; diskPct?: Array<number | null>}>
 const OS_COLOR: Record<string, string> = {
 	debian: '#d70a53',
 	ubuntu: '#e95420',

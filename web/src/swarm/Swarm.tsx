@@ -14,17 +14,15 @@ import {queryProblem, useBrowserOnline} from '../connection'
 import {errorText} from '../queryNotice'
 import {Icon, type IconName} from '../icons'
 import {osLook} from '../osLook'
-import {extraDisks, type SwarmBattery} from './gauges'
+import {type SwarmBattery} from './gauges'
 import {isContainerAgent, isGuestAgent, linuxConnectorOs} from './guestLink'
 import {connectorInstallCommand, connectorInstallCommandWindows} from './installCommand'
 import {ConnectorTask} from './ConnectorTask'
 import {connectorTaskUrl} from '../containers/setupTask'
 import {newlyJoined} from './join'
 import {loadPluginNames} from './pluginNames'
-import {MachineSeen} from '../fleet/MachineSeen'
 import {reachLabel} from '../fleet/machineManagerLogic'
-import {LiveStats, useStatView} from '../fleet/StatRegion'
-import {tempDegrees} from '../fleet/temperatures'
+import {LiveStats} from '../fleet/StatRegion'
 import {type MachineTab} from '../fleet/MachineTabs'
 import {SheetGroup} from '../fleet/sheetGroup'
 import {PinButton} from '../fleet/PinButton'
@@ -36,11 +34,13 @@ import {storageRowSub} from './storageHint'
 import {wakeOffer} from './wake'
 import {StoragePage} from '../screens/Storage'
 import {useDesktop} from '../desktop/Desktop'
-import {BackupsSection} from '../machines/page/BackupsSection'
 import {FilesSection} from '../machines/page/FilesSection'
 import {MachinePage} from '../machines/page/MachinePage'
 import {Readings} from '../machines/page/Readings'
 import {featuresFor, type FeatureId, type MachineCaps, type PowerActionId} from '../machines/page/features'
+import {AddressList, AgentHourly} from '../machines/page/HourlyCharts'
+import {ExtraDisks, LiveBand, LiveFacts} from '../machines/page/liveBand'
+import {usePhoneStack} from '../machines/page/PhoneStack'
 import {useSectionPlace} from '../machines/page/sectionPlace'
 import {AgentServices} from './AgentServices'
 import {ComputerBackups} from '../backups'
@@ -111,8 +111,6 @@ export type Agent = {
 }
 type Pairing = {token: string; ca: string; expiresAt: number; abilities: Abilities; source: string; port: number; addresses: {address: string; tailscale: boolean}[]}
 type SwarmAlert = {id: string; agentId: string; name: string; kind: string; severity: 'info' | 'warning' | 'critical'; message: string}
-type HistoryPoint = {at: number; cpu: number | null; memPct: number | null; diskPct: number | null; gpuPct: number | null; temp: number | null; netRx: number | null; netTx: number | null}
-
 // What a Windows computer's or a Mac's connector can do (connector/agent.py WINDOWS_ABILITIES,
 // MAC_ABILITIES). The rest needs Linux; the connector on the other computer drops what it can't do.
 export const WINDOWS_ABILITIES: Ability[] = ['terminal', 'files', 'manage']
@@ -131,7 +129,6 @@ export const ABILITY: Record<Ability, {label: string; icon: IconName; what: stri
 }
 export const agentMay = (a: Agent, k: Ability) => !!(a.allowed[k] && a.on[k])
 const may = agentMay
-const pct = (u?: {total: number; used: number}) => (u && u.total ? Math.round((100 * u.used) / u.total) : null)
 const look = (a: Agent) => osLook(a.info?.omarchy ? 'omarchy' : (a.info?.osId ?? ''))
 const ago = (t: number | null) => (!t ? 'never' : Date.now() - t < 60_000 ? 'just now' : `${duration((Date.now() - t) / 1000)} ago`)
 
@@ -510,9 +507,9 @@ export function ComputerMachinePage({
 	const shell = useDesktop()
 	const owner = isOwner(user.data)
 	const [name, setName] = useState(a.name)
-	const [backups, setBackups] = useState(false)
 	const [services, setServices] = useState(false)
 	const place = useSectionPlace()
+	const phone = usePhoneStack()
 	const [term, setTerm] = useState<{input?: string} | null>(null)
 	const [screenOn, setScreenOn] = useState(false)
 	const [containersOpen, setContainersOpen] = useState(false)
@@ -528,10 +525,7 @@ export function ComputerMachinePage({
 		else setScreenOn(true)
 	}
 	const openServices = () => {
-		place('services', <AgentServices id={a.id} name={a.name} onClose={() => undefined} chrome="bare" />, () => setServices(true))
-	}
-	const openBackups = () => {
-		place('backups', <ComputerBackups id={a.id} name={a.name} onClose={() => undefined} chrome="bare" />, () => setBackups(true))
+		place('services', <AgentServices id={a.id} name={a.name} onClose={() => phone?.pop()} chrome="bare" />, () => setServices(true))
 	}
 	if (selectedId && selectedId !== a.id) return null
 	if (term) {
@@ -593,16 +587,17 @@ export function ComputerMachinePage({
 		{
 			id: 'storage',
 			label: 'Storage',
-			body: (
-				<Row
-					icon="disk"
-					color="var(--teal)"
-					label="Storage"
-					sub={offline ? undefined : storageRowSub(a.allowed.storage, a.on.storage)}
-					onClick={a.online && may(a, 'storage') ? () => (haptic(8), setTab('storage')) : undefined}
-					disabled={offline}
-				/>
-			),
+			body:
+				a.online && may(a, 'storage') ? (
+					<>
+						<ExtraDisks disks={m?.disks} />
+						<StoragePage target={{agentId: a.id, name: a.name}} />
+					</>
+				) : (
+					<p className="prose" style={{fontSize: 14.5}}>
+						{offline ? 'Offline.' : storageRowSub(a.allowed.storage, a.on.storage)}
+					</p>
+				),
 		},
 		...((may(a, 'vms') && a.libvirt) || vms.length
 			? [
@@ -644,25 +639,7 @@ export function ComputerMachinePage({
 		{
 			id: 'backups',
 			label: 'Backups',
-			body: (
-				<BackupsSection
-					rows={[]}
-					footer=""
-					machineCopies={false}
-					onBackup={() => undefined}
-					onRestore={() => undefined}
-					onDelete={() => undefined}
-					folderBackups={
-						<Row
-							icon="history"
-							color="var(--green)"
-							label="Backups"
-							sub={a.allowed.backup ? (a.on.backup ? 'Folders on this computer, on a schedule' : 'Switched off here. Turn Backups on under Allowed here.') : 'Pair this computer again with Backups switched on.'}
-							onClick={() => (haptic(8), openBackups())}
-						/>
-					}
-				/>
-			),
+			body: <ComputerBackups id={a.id} name={a.name} onClose={() => setTab('backups')} chrome="bare" />,
 		},
 		{
 			id: 'manage',
@@ -755,20 +732,8 @@ export function ComputerMachinePage({
 			terminal={{enabled: !offline && may(a, 'terminal'), onOpen: () => onTerminal()}}
 			desktop={{enabled: !offline && may(a, 'desktop') && desk?.ok !== false, onOpen: onDesktop}}
 			pin={<PinButton pin={{kind: 'machine', id: a.id, computer: ''}} name={a.name} />}
-			stats={
-				<>
-					{a.online && m && <LiveStats metrics={m} temp={typeof m.temp === 'number' ? m.temp : null} posture={a.info?.posture} machineName={a.name} />}
-					<MachineSeen online={a.online} uptime={m?.uptime} lastSeen={a.lastSeen} />
-					{a.online && m && (extraDisks(m.disks).length > 0 || (m.net && (m.net.rx != null || m.net.tx != null))) && (
-						<div className="glass group machine-extra">
-							{extraDisks(m.disks).map((d) => (
-								<Row key={d.mount} icon="disk" color="#f0a020" label={d.mount} sub={`${bytes(d.used)} of ${bytes(d.total)}`} trailing={<b>{pct(d)}%</b>} />
-							))}
-							{m.net && (m.net.rx != null || m.net.tx != null) && <Row icon="network" color="#3b82f6" label="Network" trailing={<b>↓ {bytes(m.net.rx ?? 0)}/s · ↑ {bytes(m.net.tx ?? 0)}/s</b>} />}
-						</div>
-					)}
-				</>
-			}
+			stats={<LiveBand metrics={a.online ? m : null} temp={typeof m?.temp === 'number' ? m.temp : null} posture={a.info?.posture} machineName={a.name} online={a.online} />}
+			facts={<LiveFacts online={a.online} uptime={m?.uptime} lastSeen={a.lastSeen} rx={m?.net?.rx} tx={m?.net?.tx} address={a.info?.hostname ? <AddressList addresses={[a.info.hostname]} /> : null} />}
 			onBack={onBack}
 		>
 			{current === 'summary' ? (
@@ -777,7 +742,7 @@ export function ComputerMachinePage({
 				) : (
 				<>
 					<DesktopHelp a={a} onTerminal={onTerminal} />
-					<Readings status={null} charts={a.online ? <HistorySparklines agentId={a.id} /> : undefined} />
+					<Readings status={null} charts={a.online ? <AgentHourly agentId={a.id} /> : undefined} />
 					{wake?.enabled && (
 						<button
 							type="button"
@@ -812,10 +777,6 @@ export function ComputerMachinePage({
 					)}
 					<MachineApps computerId={a.id} name={a.name} onOpenApp={onOpenApp} />
 				</>
-			) : current === 'storage' && a.online && may(a, 'storage') ? (
-				<StoragePage target={{agentId: a.id, name: a.name}} />
-			) : current === 'backups' && backups ? (
-				<ComputerBackups id={a.id} name={a.name} onClose={() => setBackups(false)} chrome="page" />
 			) : current === 'manage' ? (
 				tabs.find((item) => item.id === 'manage')?.body
 			) : (
@@ -1084,68 +1045,6 @@ export function AddComputer({before, onClose, onJoined, guest}: {before: string[
 		</Sheet>
 	)
 }
-
-function Sparkline({values, max = 100, color, label, suffix = '%'}: {values: Array<number | null>; max?: number; color: string; label: string; suffix?: string}) {
-	const clean = values.map((v) => (typeof v === 'number' && Number.isFinite(v) ? v : null))
-	const present = clean.filter((v): v is number => v !== null)
-	if (present.length < 2) return null
-	const latest = present[present.length - 1]
-	const hi = Math.max(max, ...present, 1)
-	const w = 120
-	const h = 28
-	const pts = clean
-		.map((v, i) => (v === null ? null : `${((i / Math.max(1, clean.length - 1)) * w).toFixed(1)},${(h - (Math.min(hi, Math.max(0, v)) / hi) * (h - 4) - 2).toFixed(1)}`))
-		.filter(Boolean)
-		.join(' ')
-	return (
-		<div style={{display: 'grid', gap: 4}}>
-			<div style={{display: 'flex', justifyContent: 'space-between', fontSize: 12}}>
-				<span className="muted">{label}</span>
-				<b>
-					{Math.round(latest)}
-					{suffix}
-				</b>
-			</div>
-			<svg viewBox={`0 0 ${w} ${h}`} width="100%" height={h} aria-label={`${label} history`} style={{display: 'block'}}>
-				<polyline fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={pts} />
-			</svg>
-		</div>
-	)
-}
-
-function HistorySparklines({agentId}: {agentId: string}) {
-	const {tempUnit} = useStatView()
-	const [range, setRange] = useState<'1h' | '24h'>('1h')
-	const hist = useQuery({
-		queryKey: ['swarm.history', agentId, range],
-		queryFn: () => query<{id: string; range: '1h' | '24h'; points: HistoryPoint[]}>('swarm.history', {id: agentId, range}),
-		refetchInterval: 10_000,
-	})
-	const points = hist.data?.points ?? []
-	if (points.length < 2) return null
-	return (
-		<div className="glass" style={{marginTop: 12, padding: '12px 14px', display: 'grid', gap: 10}}>
-			<div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between'}}>
-				<span className="muted" style={{fontSize: 12.5, fontWeight: 600}}>
-					Recent history
-				</span>
-				<span className="chips">
-					{(['1h', '24h'] as const).map((r) => (
-						<button key={r} type="button" className={`chip${range === r ? ' on' : ''}`} onClick={() => setRange(r)}>
-							{r}
-						</button>
-					))}
-				</span>
-			</div>
-			<div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 12}}>
-				<Sparkline label="CPU" values={points.map((p) => p.cpu)} color="var(--accent)" />
-				<Sparkline label="Memory" values={points.map((p) => p.memPct)} color="#38bdf8" />
-				<Sparkline label="Temp" values={points.map((p) => (typeof p.temp === 'number' ? tempDegrees(p.temp, tempUnit) : p.temp))} max={tempUnit === 'f' ? tempDegrees(100, 'f') : 100} color="#ef5350" suffix={tempUnit === 'f' ? '°F' : '°C'} />
-			</div>
-		</div>
-	)
-}
-
 
 type RemoteFile = {name: string; path: string; isDir: boolean; size: number; modified: number}
 

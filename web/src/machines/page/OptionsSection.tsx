@@ -14,6 +14,10 @@ export type OptionsSectionProps = {
 		disabled?: boolean
 		onToggle: (on: boolean) => void
 		onSaveOrder: (order: string, delay: string) => void
+		/** The longest order the server accepts. A virtual machine is 999. A container is 100. */
+		orderMax?: number
+		/** The longest delay, in seconds. Both kinds accept 600. */
+		delayMax?: number
 		extra?: ReactNode
 	}
 	notes?: {value: string; tags?: string; name?: string; placeholder?: string; tagsHint?: string; disabled?: boolean; onSave: (value: string, tags?: string) => void; onRename?: (name: string) => void}
@@ -36,7 +40,13 @@ export function OptionsSection({notes, autostart, signing, protection, copies, d
 	useEffect(() => setDelay(autostart?.delay ?? ''), [autostart?.delay])
 	const showTags = !!notes && typeof notes.tags === 'string'
 	const showName = !!notes && typeof notes.name === 'string' && !!notes.onRename
-	const digits = (value: string) => value.replace(/\D/g, '')
+	const orderMax = autostart?.orderMax ?? 999
+	const delayMax = autostart?.delayMax ?? 600
+	const digits = (value: string, max: number) => {
+		const raw = value.replace(/\D/g, '')
+		if (raw === '') return ''
+		return String(Math.min(max, Number(raw)))
+	}
 	return (
 		<div className="machine-options" style={{display: 'grid', gap: 18, minWidth: 0}}>
 			{notes && (
@@ -82,14 +92,14 @@ export function OptionsSection({notes, autostart, signing, protection, copies, d
 						<div style={{display: 'flex', flexWrap: 'wrap', gap: 8, padding: '4px 12px 12px', alignItems: 'end'}}>
 							<label style={{flex: '1 1 120px', minWidth: 0}}>
 								<span>Order</span>
-								<input className="field" aria-label="Order" value={order} onChange={(e) => setOrder(digits(e.target.value))} inputMode="numeric" />
+								<input className="field" aria-label="Order" value={order} onChange={(e) => setOrder(digits(e.target.value, orderMax))} inputMode="numeric" />
 								{autostart.orderHint ? <span className="hint">{autostart.orderHint}</span> : null}
 							</label>
 							<label style={{flex: '1 1 120px', minWidth: 0}}>
 								<span>{autostart.delayLabel ?? 'Delay'}</span>
-								<input className="field" aria-label={autostart.delayLabel ?? 'Delay'} value={delay} onChange={(e) => setDelay(digits(e.target.value))} inputMode="numeric" />
+								<input className="field" aria-label={autostart.delayLabel ?? 'Delay'} value={delay} onChange={(e) => setDelay(digits(e.target.value, delayMax))} inputMode="numeric" />
 							</label>
-							<button type="button" className="btn small" disabled={autostart.disabled} onClick={() => autostart.onSaveOrder(order, delay)}>
+							<button type="button" className="btn small" disabled={autostart.disabled} onClick={() => autostart.onSaveOrder(digits(order, orderMax), digits(delay, delayMax))}>
 								Save
 							</button>
 						</div>

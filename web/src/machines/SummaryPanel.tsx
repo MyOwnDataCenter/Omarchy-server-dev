@@ -11,9 +11,7 @@ export function SummaryPanel({d, live}: {d: MachineDetails; live?: ReactNode}) {
 	const stats = useStats(d.id, d.state === 'running')
 	const pts = stats.data?.points ?? []
 	const last = stats.data?.last ?? pts.at(-1)
-	const host = typeof location !== 'undefined' ? location.hostname : ''
 	const disk0 = d.hardware.disks.find((x) => x.device === 'disk')
-	const address = d.guestIps.length ? d.guestIps.join(', ') : `${host} (shared with the server; forward ports to reach it)`
 	return (
 		<div className="mx-panel">
 			<PendingBanner d={d} />
@@ -45,16 +43,6 @@ export function SummaryPanel({d, live}: {d: MachineDetails; live?: ReactNode}) {
 										<dd>{when(d.createdAt)}</dd>
 									</>
 								) : null}
-							</dl>
-						</div>
-					</div>
-				}
-				address={
-					<div className="mx-summary">
-						<div className="mx-card">
-							<dl>
-								<dt>Address</dt>
-								<dd>{address}</dd>
 							</dl>
 						</div>
 					</div>

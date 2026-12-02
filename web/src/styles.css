@@ -8293,37 +8293,11 @@ html.page-locked .auth {
 	gap: 6px;
 	align-items: center;
 }
-/* The Machines window is the phone screen. A wide window puts the list beside the open machine.
+/* The Machines window is the phone list. Flat is a second window: the list beside the open machine.
    The query is on the frame, so a narrow window on a wide screen stacks instead of overflowing. */
 .machines-frame {
 	container-type: inline-size;
 	container-name: machines;
-}
-.machines-compact-bar {
-	display: flex;
-	justify-content: flex-end;
-	align-items: center;
-	gap: 12px;
-	margin: 0 4px 8px;
-	min-height: 36px;
-}
-.machines-compact-bar.is-titled {
-	justify-content: space-between;
-	margin-bottom: 2px;
-}
-.machines-compact-bar.is-titled .title {
-	margin: 0;
-}
-.machines-compact-switch {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	margin-left: auto;
-	flex: none;
-}
-.machines-compact-bar span {
-	font-size: 13px;
-	font-weight: 650;
 }
 .mm.is-lines .mm-top {
 	margin-bottom: 10px;
@@ -8335,20 +8309,6 @@ html.page-locked .auth {
 }
 .machines-body {
 	min-width: 0;
-}
-.machines-frame.is-vt .machines-body {
-	view-transition-name: machines-body;
-}
-html.machines-vt::view-transition-old(root),
-html.machines-vt::view-transition-new(root) {
-	animation-duration: 0s;
-}
-@media (prefers-reduced-motion: reduce) {
-	html.machines-vt::view-transition-group(*),
-	html.machines-vt::view-transition-old(*),
-	html.machines-vt::view-transition-new(*) {
-		animation: none;
-	}
 }
 .machines-pick {
 	margin: 48px 16px;
@@ -8646,6 +8606,56 @@ html.machines-vt::view-transition-new(root) {
 	}
 }
 .machine-page {
+	min-width: 0;
+}
+/* One size for every power button. Empty tracks stay, so a wrapped button matches the others. */
+.machine-page-power {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
+	gap: 10px;
+	min-width: 0;
+	margin-bottom: 14px;
+}
+.machine-page-power > .action {
+	min-width: 0;
+	text-wrap: balance;
+}
+.machine-page-stats {
+	display: grid;
+	gap: 12px;
+	min-width: 0;
+	margin-bottom: 14px;
+}
+.machine-page-facts {
+	display: grid;
+	min-width: 0;
+	margin-bottom: 14px;
+}
+/* Up for, network rate, and address share one group. The icon and label stay left. The reading stays right. */
+.machine-facts:not(:has(.row)) {
+	display: none;
+}
+.machine-facts .row .trail {
+	margin-left: auto;
+	text-align: right;
+	max-width: min(62%, 36rem);
+	white-space: normal;
+	overflow: visible;
+	text-overflow: clip;
+}
+.machine-page-install:empty,
+.machine-page-stats:empty,
+.machine-page-facts:empty {
+	display: none;
+	margin: 0;
+}
+/* Short tabs keep a block of space, and the height of a taller tab already opened on this machine. */
+.machine-page-section {
+	min-width: 0;
+	min-height: max(18rem, var(--section-floor, 0px));
+}
+.machine-page-section-body {
+	display: flow-root;
 	min-width: 0;
 }
 /* One tab row for every machine. The selected tab keeps the same size. The underline is a border,
@@ -11000,6 +11010,13 @@ button.file-tree-chev {
 }
 .mm-top .title {
 	margin: 0;
+}
+.mm-top-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-left: auto;
+	flex: none;
 }
 .mm-tools {
 	display: flex;

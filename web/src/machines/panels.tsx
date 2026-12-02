@@ -34,7 +34,7 @@ export function usePowerActions(d: {id: string; name: string; state: string; pro
 			if (await confirm({title: `Stop ${d.name}?`, body: 'This cuts power to the machine immediately. Unsaved work inside it is lost.', confirm: 'Stop', danger: true, icon: 'stop'})) run('machines.forceStop', `${d.name} stopped`)
 		},
 		reboot: async () => {
-			if (await confirm({title: `Reboot ${d.name}?`, body: 'The machine is asked to restart. Pending hardware changes are applied.', confirm: 'Reboot', icon: 'restart'})) run('machines.restart', `${d.name} is rebooting`)
+			if (await confirm({title: `Restart ${d.name}?`, body: 'The machine is asked to restart. Pending hardware changes are applied.', confirm: 'Restart', icon: 'restart'})) run('machines.restart', `${d.name} is restarting`)
 		},
 		pause: () => run('machines.pause', `${d.name} paused`),
 		resume: () => run('machines.resume', `${d.name} resumed`),

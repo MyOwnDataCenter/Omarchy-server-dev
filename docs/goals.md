@@ -18,7 +18,7 @@ A person should find a group of controls in the same place on the phone and on t
 
 The phone panel and the desktop window of the same page use the same components and offer the same features. A control on one is on the other, unless that view cannot show it.
 
-On the phone, opening a feature stacks a panel, and the back control at the top returns to the panel underneath. On the desktop, opening a feature opens a window, or stays in a flat layout when that layout fits. Where both fit, the person switches between Window and Flat. The switch is absent when flat does not fit.
+On the phone, opening a feature stacks a panel, and the back control at the top returns to the panel underneath. On the desktop, Manage opens that machine in a window, and a feature opened from there opens a window. Storage and Backups stay in that machine’s tab on the phone and on the desktop. Flat opens the wide list beside the machine, and a feature opened there stays on that page.
 
 ## Load what the page needs
 

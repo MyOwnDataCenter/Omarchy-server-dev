@@ -1,0 +1,146 @@
+// Hourly CPU, memory, network, and disk. A series with no real samples is left out.
+import {useState} from 'react'
+import {useQuery} from '@tanstack/react-query'
+
+import {query} from '../../api'
+import {useStatView} from '../../fleet/StatRegion'
+import {tempDegrees} from '../../fleet/temperatures'
+import {rate} from '../api'
+import {Chart} from '../panelKit'
+import {Row} from '../../ui'
+
+export type HourPoint = {
+	t: number
+	cpu?: number | null
+	mem?: number | null
+	netRx?: number | null
+	netTx?: number | null
+	disk?: number | null
+	temp?: number | null
+}
+
+const HOUR = 3600_000
+
+function finite(n: unknown): n is number {
+	return typeof n === 'number' && Number.isFinite(n)
+}
+
+function plot(points: readonly HourPoint[], keys: Array<keyof HourPoint>): Array<{t: number} & Record<string, number>> {
+	const rows: Array<{t: number} & Record<string, number>> = []
+	for (const p of points) {
+		const row: {t: number} & Record<string, number> = {t: p.t}
+		let ok = true
+		for (const key of keys) {
+			const v = p[key]
+			if (!finite(v)) {
+				ok = false
+				break
+			}
+			row[key] = v
+		}
+		if (ok) rows.push(row)
+	}
+	return rows
+}
+
+function hasTwo(points: readonly HourPoint[], key: keyof HourPoint) {
+	return points.filter((p) => finite(p[key])).length >= 2
+}
+
+/** One row per address. The label stays on the left and the address on the right. `note` is the reading when the machine has no address of its own. */
+export function AddressList({addresses = [], note}: {addresses?: readonly string[]; note?: string}) {
+	const list = addresses.map((s) => s.trim()).filter((s) => s && s !== '–' && s !== '-' && s !== '—')
+	if (!list.length) {
+		if (!note) return null
+		return <Row icon="networking" color="var(--blue)" label="Address" value={note} />
+	}
+	return (
+		<>
+			{list.map((address) => (
+				<Row key={address} icon="networking" color="var(--blue)" label="Address" value={address} />
+			))}
+		</>
+	)
+}
+
+export function HourlyCharts({
+	points,
+	range = '1h',
+	onRange,
+	tempUnit,
+}: {
+	points: readonly HourPoint[]
+	range?: '1h' | '24h'
+	onRange?: (range: '1h' | '24h') => void
+	tempUnit?: 'c' | 'f'
+}) {
+	const spanMs = range === '24h' ? 24 * HOUR : HOUR
+	const spanLabel = range === '24h' ? '24 hours' : '1 hour'
+	const warming = points.length < 2
+	const cpu = plot(points, ['cpu'])
+	const mem = plot(points, ['mem'])
+	const bothNet = hasTwo(points, 'netRx') && hasTwo(points, 'netTx') ? plot(points, ['netRx', 'netTx']) : []
+	const netRx = plot(points, ['netRx'])
+	const netTx = plot(points, ['netTx'])
+	const disk = plot(points, ['disk'])
+	const temp = plot(points, ['temp'])
+	const pct = (n: number) => `${Math.round(n)}%`
+	const degrees = tempUnit === 'f' ? '°F' : '°C'
+	const axis = {spanMs, spanLabel}
+	return (
+		<div className="mx-charts" style={{display: 'grid', gap: 12}}>
+			{onRange && (
+				<div style={{display: 'flex', justifyContent: 'flex-end'}}>
+					<span className="chips">
+						{(['1h', '24h'] as const).map((r) => (
+							<button key={r} type="button" className={`chip${range === r ? ' on' : ''}`} onClick={() => onRange(r)}>
+								{r}
+							</button>
+						))}
+					</span>
+				</div>
+			)}
+			{(cpu.length >= 2 || warming) && <Chart title="CPU" points={cpu} series={[{key: 'cpu', label: 'CPU', color: 'var(--blue)'}]} max={100} format={pct} {...axis} />}
+			{(mem.length >= 2 || warming) && <Chart title="Memory" points={mem} series={[{key: 'mem', label: 'Used', color: 'var(--green)'}]} max={100} format={pct} {...axis} />}
+			{(bothNet.length >= 2 || (warming && netRx.length < 2 && netTx.length < 2)) && (
+				<Chart
+					title="Network"
+					points={bothNet}
+					series={[
+						{key: 'netRx', label: 'In', color: 'var(--teal)'},
+						{key: 'netTx', label: 'Out', color: 'var(--mauve, #c084fc)'},
+					]}
+					format={rate}
+					{...axis}
+				/>
+			)}
+			{bothNet.length < 2 && netRx.length >= 2 && <Chart title="Network" points={netRx} series={[{key: 'netRx', label: 'In', color: 'var(--teal)'}]} format={rate} {...axis} />}
+			{bothNet.length < 2 && netTx.length >= 2 && <Chart title="Network" points={netTx} series={[{key: 'netTx', label: 'Out', color: 'var(--mauve, #c084fc)'}]} format={rate} {...axis} />}
+			{(disk.length >= 2 || warming) && <Chart title="Disk" points={disk} series={[{key: 'disk', label: 'Used', color: 'var(--peach, #fb923c)'}]} max={100} format={pct} {...axis} />}
+			{temp.length >= 2 && <Chart title="Temperature" points={temp} series={[{key: 'temp', label: 'Temp', color: 'var(--red)'}]} format={(n) => `${Math.round(n)}${degrees}`} {...axis} />}
+		</div>
+	)
+}
+
+type HistoryPoint = {at: number; cpu: number | null; memPct: number | null; diskPct: number | null; temp: number | null; netRx: number | null; netTx: number | null}
+
+/** A connector's saved hour or day. Temperature follows the account's unit. */
+export function AgentHourly({agentId}: {agentId: string}) {
+	const {tempUnit} = useStatView()
+	const [range, setRange] = useState<'1h' | '24h'>('1h')
+	const hist = useQuery({
+		queryKey: ['swarm.history', agentId, range],
+		queryFn: () => query<{id: string; range: '1h' | '24h'; points: HistoryPoint[]}>('swarm.history', {id: agentId, range}),
+		refetchInterval: 10_000,
+	})
+	const points: HourPoint[] = (hist.data?.points ?? []).map((p) => ({
+		t: p.at,
+		cpu: p.cpu,
+		mem: p.memPct,
+		disk: p.diskPct,
+		netRx: p.netRx,
+		netTx: p.netTx,
+		temp: typeof p.temp === 'number' ? tempDegrees(p.temp, tempUnit) : p.temp,
+	}))
+	return <HourlyCharts points={points} range={range} onRange={setRange} tempUnit={tempUnit} />
+}

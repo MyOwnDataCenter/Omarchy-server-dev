@@ -1270,6 +1270,15 @@ export function createContainers({run = defaultRun, reservedPorts = [], user = o
 	// ---- live graphs ---------------------------------------------------------------------------
 	/** CPU (% of the CPUs it may use) and network (KB/s) over the last few minutes, sampled while
 	 * someone is looking (each call takes a sample at most every 4 seconds). */
+	function byteSize(text) {
+		const m = /^(\d+(?:\.\d+)?)\s*(B|KB|MB|GB|KiB|MiB|GiB)?$/i.exec(String(text ?? '').trim())
+		if (!m) return null
+		const n = Number(m[1])
+		if (!Number.isFinite(n) || n <= 0) return null
+		const unit = (m[2] || 'B').toLowerCase()
+		const mul = {b: 1, kb: 1000, mb: 1e6, gb: 1e9, kib: 1024, mib: 1024 ** 2, gib: 1024 ** 3}
+		return mul[unit] ? n * mul[unit] : null
+	}
 	function sampleContainer(c, cores, t) {
 		const key = String(c?.name ?? '')
 		if (!key) return
@@ -1288,7 +1297,10 @@ export function createContainers({run = defaultRun, reservedPorts = [], user = o
 		const list = samples.get(key) ?? []
 		const prev = list.at(-1)
 		const cpus = Number(c?.config?.['limits.cpu']) || cores
-		const point = {t, cpuNs, rx, tx, cpu: 0, rxKBs: 0, txKBs: 0}
+		const used = Number(c?.state?.memory?.usage)
+		const limit = byteSize(c?.config?.['limits.memory'])
+		const memPct = Number.isFinite(used) && limit ? Math.round((1000 * used) / limit) / 10 : null
+		const point = {t, cpuNs, rx, tx, cpu: 0, rxKBs: 0, txKBs: 0, memPct}
 		if (prev && t > prev.t) {
 			const secs = (t - prev.t) / 1000
 			point.cpu = Math.max(0, Math.min(100, Math.round(((cpuNs - prev.cpuNs) / (secs * 1e9 * cpus)) * 1000) / 10))
@@ -1317,7 +1329,13 @@ export function createContainers({run = defaultRun, reservedPorts = [], user = o
 			}
 		}
 		return Object.fromEntries(
-			[...samples].map(([n, list]) => [n, {cpu: list.slice(1).map((p) => p.cpu), rxKBs: list.slice(1).map((p) => p.rxKBs), txKBs: list.slice(1).map((p) => p.txKBs)}]),
+			[...samples].map(([n, list]) => {
+				const kept = list.slice(1)
+				const row = {t: kept.map((p) => p.t), cpu: kept.map((p) => p.cpu), rxKBs: kept.map((p) => p.rxKBs), txKBs: kept.map((p) => p.txKBs)}
+				const mem = kept.map((p) => p.memPct)
+				if (mem.some((v) => typeof v === 'number')) row.memPct = mem
+				return [n, row]
+			}),
 		)
 	}
 

@@ -2,20 +2,19 @@ import {useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 
 import {query, type Machine, type UserApp} from '../api'
-import {useAction} from '../data'
+import {useAction, useSystemNet} from '../data'
 import {Icon} from '../icons'
 import {PinButton} from './PinButton'
-import {ServerRings, useServerGaugeMetrics} from './serverGauges'
+import {useServerGaugeMetrics, useSystemHistory} from './serverGauges'
 import {SheetGroup} from './sheetGroup'
 import {themeAction} from '../theme/themeAction'
 import {ThemePicker} from '../theme/ThemePicker'
 import {Row, haptic, useConfirm, useToast} from '../ui'
-import {MachineSeen} from './MachineSeen'
 import {openStore} from './openStore'
 import {MachineApps} from './MachineApps'
 import {SERVER_FLEET_ID} from './list'
 import {reachLabel} from './machineManagerLogic'
-import {StoragePage, StoragePanel} from '../screens/Storage'
+import {StoragePage} from '../screens/Storage'
 import {useNode} from '../machines/api'
 import {BackupsPage} from '../backups'
 import {ServerLogs, ServerNetwork} from '../screens/machineHost'
@@ -23,10 +22,11 @@ import {ContainersPanel} from '../containers/Containers'
 import {ClipBook} from '../clips/ClipBook'
 import {serverHere} from '../clips/view'
 import {serverPower} from '../power'
-import {BackupsSection} from '../machines/page/BackupsSection'
 import {FilesSection} from '../machines/page/FilesSection'
 import {MachinePage} from '../machines/page/MachinePage'
 import {featuresFor, type FeatureId, type MachineCaps, type PowerActionId} from '../machines/page/features'
+import {AddressList, HourlyCharts} from '../machines/page/HourlyCharts'
+import {HostExtraDisks, LiveBand, LiveFacts} from '../machines/page/liveBand'
 
 export function ServerSheet({
 	name,
@@ -39,7 +39,6 @@ export function ServerSheet({
 	onCreateVm,
 	onOpenApp,
 	onBack,
-	bare,
 	layout = 'page',
 }: {
 	name: string
@@ -58,7 +57,11 @@ export function ServerSheet({
 	layout?: 'page' | 'nav'
 }) {
 	const node = useNode()
-	const {uptime} = useServerGaugeMetrics()
+	const gauges = useServerGaugeMetrics()
+	const net = useSystemNet()
+	const ips = useQuery({queryKey: ['system.getIpAddresses'], queryFn: () => query<string[]>('system.getIpAddresses')})
+	const [historyRange, setHistoryRange] = useState<'1h' | '24h'>('1h')
+	const history = useSystemHistory(historyRange)
 	const themes = useQuery({
 		queryKey: ['omarchy.themes'],
 		queryFn: () => query<{installed: {slug: string; name: string; current: boolean}[]}>('omarchy.themes'),
@@ -70,7 +73,6 @@ export function ServerSheet({
 	const toast = useToast()
 	const currentTheme = installed.find((t) => t.current)?.name ?? ''
 	const [tab, setTab] = useState<FeatureId>(layout === 'nav' ? 'summary' : 'files')
-	const [more, setMore] = useState<'storage' | 'backups' | null>(null)
 	const [containersOpen, setContainersOpen] = useState(false)
 	const [logsOpen, setLogsOpen] = useState(false)
 	const online = !node.isError
@@ -96,8 +98,6 @@ export function ServerSheet({
 		if (id === 'restart') void serverPower('restart', confirm, toast)
 		else if (id === 'shutdown') void serverPower('shutdown', confirm, toast)
 	}
-	if (more === 'storage') return <StoragePanel bare={bare} target="host" onClose={() => setMore(null)} />
-	if (more === 'backups') return <BackupsPage onBack={() => setMore(null)} />
 	const n = node.data
 	const tabs = [
 		{
@@ -117,8 +117,8 @@ export function ServerSheet({
 		},
 		...(owner
 			? [
-					{id: 'storage', label: 'Storage', body: <Row icon="disk" color="var(--teal)" label="Storage" sub="Drives, pools, and drive sleep" onClick={() => (haptic(6), setMore('storage'))} />},
-					{id: 'backups', label: 'Backups', body: <Row icon="history" color="var(--green)" label="Backups" sub="Apps, settings, and this server’s machines" onClick={() => (haptic(6), setMore('backups'))} />},
+					{id: 'storage', label: 'Storage', body: <><HostExtraDisks /><StoragePage target="host" /></>},
+					{id: 'backups', label: 'Backups', body: <BackupsPage />},
 				]
 			: []),
 		{
@@ -180,12 +180,8 @@ export function ServerSheet({
 			terminal={{enabled: !!onTerminal, onOpen: () => onTerminal?.()}}
 			desktop={owner ? {enabled: true, onOpen: onDesktop} : undefined}
 			pin={<PinButton pin={{kind: 'machine', id: SERVER_FLEET_ID, computer: ''}} name={name} />}
-			stats={
-				<>
-					<ServerRings name={name} />
-					<MachineSeen online={online} uptime={uptime} />
-				</>
-			}
+			stats={<LiveBand metrics={gauges.metrics} temp={gauges.temp} sensors={gauges.sensors} machineName={name} online={online} />}
+			facts={<LiveFacts online={online} uptime={gauges.uptime} rx={net.data?.rx} tx={net.data?.tx} address={<AddressList addresses={ips.data ?? []} />} />}
 			onBack={onBack}
 		>
 			{current === 'summary' ? (
@@ -196,6 +192,11 @@ export function ServerSheet({
 							{n.performanceWarning}
 						</div>
 					)}
+					<HourlyCharts
+						points={(history.data?.points ?? []).map((p) => ({t: p.t, cpu: p.cpu, mem: p.memPct, netRx: p.netRx, netTx: p.netTx, disk: p.diskPct}))}
+						range={historyRange}
+						onRange={setHistoryRange}
+					/>
 					<SheetGroup title="Status">
 						<Row icon="cpu" color="var(--accent)" label="CPU" sub={n ? `${n.threads} × ${n.cpuModel}` : '–'} />
 						<Row icon="activity" color="var(--accent)" label="Load average" trailing={n ? <b>{n.loadAverage.map((x) => x.toFixed(2)).join(', ')}</b> : undefined} />
@@ -214,10 +215,6 @@ export function ServerSheet({
 					{containersOpen && hostOnly('containers')}
 					{logsOpen && hostOnly('logs')}
 				</>
-			) : current === 'storage' ? (
-				<StoragePage target="host" />
-			) : current === 'backups' ? (
-				<BackupsSection rows={[]} footer="" machineCopies={false} onBackup={() => undefined} onRestore={() => undefined} onDelete={() => undefined} extra={<BackupsPage />} />
 			) : current === 'apps' ? (
 				<>
 					<button type="button" className="btn small" title={`Installs on ${name}`} onClick={() => (haptic(6), onClose(), openStore({id: SERVER_FLEET_ID, kind: 'server', name}))}>

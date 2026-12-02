@@ -97,7 +97,7 @@ export const TASK_LABEL: Record<string, string> = {
 	start: 'Start',
 	shutdown: 'Shutdown',
 	stop: 'Stop',
-	reboot: 'Reboot',
+	reboot: 'Restart',
 	pause: 'Pause',
 	resume: 'Resume',
 	hibernate: 'Hibernate',

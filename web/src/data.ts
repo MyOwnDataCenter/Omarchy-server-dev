@@ -46,6 +46,7 @@ export const useTemp = () => useQuery({...statsQuery, select: (s) => s.temp})
 export const useGpus = () => useQuery({...statsQuery, select: (s) => s.gpu})
 export const useBattery = () => useQuery({...statsQuery, select: (s) => s.battery})
 export const useUptime = () => useQuery({...statsQuery, select: (s) => s.uptime})
+export const useSystemNet = () => useQuery({...statsQuery, select: (s) => s.net ?? null})
 export const useNotifications = () =>
 	useQuery({queryKey: ['notifications.get'], queryFn: () => query<string[]>('notifications.get'), refetchInterval: 30_000})
 export const useMachines = () =>

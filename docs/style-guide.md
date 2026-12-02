@@ -53,11 +53,11 @@ Internal paths, CSS classes, protocol names, and developer logs may still say co
 
 A machine's status is Online or Offline. Online means this server is up, a joined computer's connector answers, a virtual machine is running, or a system container (LXC) is running. Offline means that computer's connector does not answer, or the virtual machine or system container is shut off. Do not show stopped or running as that status. Paused, Hibernated, Installing, Starting, Stopping, Restarting, and Error stay, because those are neither Online nor Offline. A count of machines uses the same word, such as "3 of 4 online".
 
-Power buttons may say Start, Shut down, Reboot, Pause, Hibernate, Resume, and Stop. Stop is the action that cuts power. It is not a status.
+Power buttons may say Start, Shut down, Restart, Pause, Suspend, Hibernate, Resume, and Stop. Stop is the action that cuts power. It is not a status. Suspend is the word for a joined computer. Pause is the word for a virtual machine or a system container. Each power button is the same size. The row wraps when the buttons do not fit.
 
 Pin places a machine or an application on Home. The button says Pin. When it is already there, the button says Pinned. Add to desktop belongs only to the desktop shell, for an icon on the desktop. A machine page does not say Add to desktop.
 
-Terminal and Desktop are one row: the primary Terminal button, the Desktop button, and Pin. The same row is used on this server, a joined computer, and a virtual machine. A second design for those two actions is a defect.
+Terminal and Desktop are one row: the primary Terminal button, the Desktop button, and Pin. That row sits directly under the machine name. The same row is used on this server, a joined computer, and a virtual machine. A second design for those two actions is a defect.
 
 A row that opens a machine shows the disclosure chevron. The row is the control. The chevron is not its own button. The machine list and a host's list of virtual machines both show it.
 
@@ -107,7 +107,7 @@ Put a control on the thing it changes.
 - One machine's gauges, power, files, apps, storage, backups, terminal, and desktop live on that machine. This server's network and its logs live on that machine too.
 - The lower sections of a machine are one tab strip, on the phone and on the desktop. A section is a tab only when that machine can do it.
 - Account, appearance, sign-in, and updating this application live in Settings. Product update stays in Settings. It is not repeated on the machine.
-- This server's identity and power live on System, including factory reset. Restart and shut down are not also on Settings or on the machine page. Its disks and its health live on the machine page.
+- This server's identity and factory reset live on System. Restart and Shut down are on this server's machine page, and also on the desktop menu and on Settings → More. Its disks and its health live on the machine page.
 - A decision that takes a moment lives in a sheet or a confirm.
 - Work that takes a while lives on a page, which the desktop shows as a window.
 
@@ -119,11 +119,11 @@ The fleet at a glance. Gauges, then the machines and applications the person pin
 
 ### Machines
 
-Every physical machine, with a host's virtual machines and system containers available from that host. One row opens one machine. Terminal and Desktop are on the machine, for this server, a joined computer, and a virtual machine alike. A system container offers Terminal when granted and never Desktop. On the desktop, a wide window keeps the list beside the open machine.
+Every physical machine, with a host's virtual machines and system containers available from that host. One row opens one machine. Terminal and Desktop are on the machine, for this server, a joined computer, and a virtual machine alike. A system container offers Terminal when granted and never Desktop. On the desktop, the machines page is that same list. Manage on an open card opens the machine in a window. Flat, at the top of the page, opens the wide list beside the machine.
 
 ### Machine page
 
-The machine's own place. How it is doing, what it is doing now, its files, its applications, its terminal, its desktop, its storage, its backups, and its power. This server, a joined computer, and a virtual machine share this shape. How it is doing is one line, three lines, or gauges. A tap cycles those drawings. The choice is saved with the account and is the same on every machine. Home does not follow it. The numbers stay the same in each drawing. A gauge with no percent shows the value and no arc. The lower sections are a tab strip. Host-only controls sit in that same strip, in their own tabs. A joined computer does not get a virtual-machines tab. Clip book is one of those sections, and it is the same book on every machine. Send to this machine is there only when that machine can take the clip.
+The machine's own place. How it is doing, what it is doing now, its files, its applications, its terminal, its desktop, its storage, its backups, and its power. This server, a joined computer, a virtual machine, and a system container share this shape. Terminal, Desktop, and Pin sit under the machine name. Install connector sits under that row when the machine can take one. How it is doing is one line, three lines, or gauges. A tap cycles those drawings. The choice is saved with the account and is the same on every machine. Home does not follow it. That drawing sits above power. Up time, the network rate, and the address sit under power, in one group. The icon and the label are on the left, and the reading is on the right. The Network tab does not repeat the address. Extra disks are on Storage. Summary has the hourly charts for CPU, memory, network, and disk. A tab with nothing to show until a connector is installed stays hidden, and appears when that section is available through the connector. The numbers stay the same in each drawing. A gauge with no percent shows the value and no arc. The lower sections are a tab strip. A section keeps some space of its own, and it keeps the height of a taller section already opened on that machine, up to the height of the page, so a shorter tab does not pull the page up. Host-only controls sit in that same strip, in their own tabs. The list of virtual machines and the list of system containers are on this server and on a joined computer. Clip book is one of those sections, and it is the same book on every machine. Send to this machine is there only when that machine can take the clip.
 
 ### Apps
 
@@ -149,7 +149,7 @@ The machine's screen. The label is Desktop on every machine, including a virtual
 
 ### Storage and backups
 
-Open them from the machine. This server's drives and its backup store are the owner's. A joined computer shows its own drives and its own backup folders, when those were allowed. A virtual machine's Backups section is the host's disk backups. A connector's folder backups stay the connector's. The titles say which job the person is in.
+Open them from the machine. Storage and Backups stay in that machine’s tab. They do not open a sheet or another window. This server's drives and its backup store are the owner's. A joined computer shows its own drives and its own backup folders, when those were allowed. A virtual machine's Backups section is the host's disk backups. A connector's folder backups stay the connector's. The titles say which job the person is in.
 
 ### Settings
 

@@ -1,7 +1,8 @@
-// One network section. The caller passes addresses, port rows, and the open and close actions.
+// One network section. The caller passes port rows and the open and close actions.
+// The address stays on the machine page, under power, and is not repeated here.
 import type {ReactNode} from 'react'
 
-import {Group, Row} from '../../ui'
+import {Group} from '../../ui'
 
 export type NetworkRow = {
 	id?: string
@@ -34,31 +35,19 @@ export type NetworkAdd = {
 export function NetworkSection({
 	rows = [],
 	footer,
-	addresses,
-	addressLabel = 'Address',
 	before,
 	add,
 }: {
 	rows?: NetworkRow[]
 	footer?: string
-	addresses?: string[]
-	addressLabel?: string
 	before?: ReactNode
 	/** Absent when this machine has no ports to publish. */
 	add?: NetworkAdd
 }) {
-	const listed = (addresses ?? []).filter((address) => address !== '')
 	const digits = (value: string) => value.replace(/\D/g, '').slice(0, 5)
 	return (
 		<div className="machine-section" style={{display: 'grid', gap: 12, minWidth: 0}}>
 			{before}
-			{listed.length > 0 && (
-				<Group title="Addresses">
-					{listed.map((address, index) => (
-						<Row key={`${address}-${index}`} icon="networking" label={addressLabel} value={address} />
-					))}
-				</Group>
-			)}
 			{(rows.length > 0 || add) && (
 				<Group title="Open ports" footer={footer}>
 					{rows.map((row, index) => (

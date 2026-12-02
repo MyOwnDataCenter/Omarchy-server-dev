@@ -2,7 +2,7 @@ import type {ReactNode} from 'react'
 
 import {Icon, type IconName} from '../icons'
 import {haptic} from '../ui'
-import type {MachineDetails, StatPoint} from './api'
+import type {MachineDetails} from './api'
 import {pointsInLastHour} from './statsWindow'
 
 export function Rows({children}: {children: ReactNode}) {
@@ -59,7 +59,7 @@ export function PendingBanner({d}: {d: Pick<MachineDetails, 'name'> & {pending?:
 	return (
 		<div className="mx-pending">
 			<Icon name="info" size={16} />
-			Some changes apply the next time {d.name} starts. Reboot it from here to apply them now.
+			Some changes apply the next time {d.name} starts. Restart it from here to apply them now.
 		</div>
 	)
 }
@@ -67,11 +67,16 @@ export const stopped = (d: MachineDetails) => d.state === 'stopped' || d.state =
 
 // ---- summary ----------------------------------------------------------------------------------
 // A small line chart of the last hour, like Proxmox's RRD graphs.
-export function Chart({title, points: rawPoints, series, max, format}: {title: string; points: StatPoint[]; series: {key: keyof StatPoint; label: string; color: string}[]; max?: number; format: (n: number) => string}) {
-	const points = pointsInLastHour(rawPoints)
+const chartValue = (point: {t: number}, key: string) => {
+	const n = Number((point as Record<string, unknown>)[key])
+	return Number.isFinite(n) ? n : 0
+}
+
+export function Chart({title, points: rawPoints, series, max, format, spanMs, spanLabel}: {title: string; points: {t: number}[]; series: {key: string; label: string; color: string}[]; max?: number; format: (n: number) => string; spanMs?: number; spanLabel?: string}) {
+	const points = spanMs == null ? pointsInLastHour(rawPoints) : rawPoints.filter((p) => p.t >= Date.now() - spanMs)
 	const W = 320
 	const H = 90
-	const top = Math.max(max ?? 0, ...points.flatMap((p) => series.map((s) => Number(p[s.key]) || 0)), 1)
+	const top = Math.max(max ?? 0, ...points.flatMap((p) => series.map((s) => chartValue(p, s.key))), 1)
 	const t0 = points[0]?.t ?? 0
 	const t1 = points.at(-1)?.t ?? 1
 	const x = (t: number) => (t1 === t0 ? W : ((t - t0) / (t1 - t0)) * W)
@@ -83,7 +88,7 @@ export function Chart({title, points: rawPoints, series, max, format}: {title: s
 				<span>
 					{series.map((s) => (
 						<em key={String(s.key)} style={{color: s.color}}>
-							{s.label} {points.length ? format(Number(points.at(-1)![s.key]) || 0) : '–'}
+							{s.label} {points.length ? format(chartValue(points.at(-1)!, s.key)) : '–'}
 						</em>
 					))}
 				</span>
@@ -94,7 +99,7 @@ export function Chart({title, points: rawPoints, series, max, format}: {title: s
 						<line key={f} x1="0" x2={W} y1={H * f} y2={H * f} className="grid" />
 					))}
 					{series.map((s) => {
-						const line = points.map((p) => `${x(p.t).toFixed(1)},${y(Number(p[s.key]) || 0).toFixed(1)}`).join(' ')
+						const line = points.map((p) => `${x(p.t).toFixed(1)},${y(chartValue(p, s.key)).toFixed(1)}`).join(' ')
 						return (
 							<g key={String(s.key)}>
 								<polygon points={`0,${H} ${line} ${W},${H}`} fill={s.color} opacity="0.14" />
@@ -107,7 +112,7 @@ export function Chart({title, points: rawPoints, series, max, format}: {title: s
 				<div className="mx-chart-empty">Collecting… (every 10 seconds while it runs)</div>
 			)}
 			<div className="mx-chart-foot">
-				<span>1 hour</span>
+				<span>{spanLabel ?? '1 hour'}</span>
 				<span>max {format(top)}</span>
 			</div>
 		</div>

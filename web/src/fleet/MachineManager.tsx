@@ -1,4 +1,4 @@
-// Machines list. Manage opens the existing machine page: a sheet on the phone, a split pane on the desktop.
+// Machines list. A card expands in place. Manage opens the machine page: a sheet on the phone, a window on the desktop.
 import {lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import {useQuery} from '@tanstack/react-query'
 
@@ -143,7 +143,7 @@ export function Ease({open, children}: {open: boolean; children: ReactNode}) {
 }
 
 function powerLabel(kind: ManagerKind, id: ManagerPower): string {
-	if (id === 'reboot') return kind === 'computer' ? 'Restart' : 'Reboot'
+	if (id === 'reboot') return 'Restart'
 	if (id === 'shutdown') return 'Shut down'
 	if (id === 'suspend') return 'Suspend'
 	if (id === 'resume') return 'Resume'
@@ -577,6 +577,7 @@ export function MachineManager({
 	onAddComputer,
 	onCreateVm,
 	lines = false,
+	toolbar,
 	selectedKey = null,
 	queryValue,
 	onQueryText,
@@ -602,8 +603,9 @@ export function MachineManager({
 	onGuestDesktop: (id: string) => void
 	onAddComputer: () => void
 	onCreateVm: () => void
-	/** One line per machine, for the desktop Compact split. */
+	/** One line per machine, for the Flat split. */
 	lines?: boolean
+	toolbar?: ReactNode
 	selectedKey?: string | null
 	queryValue?: string
 	onQueryText?: (value: string) => void
@@ -797,7 +799,10 @@ export function MachineManager({
 				<>
 					<div className="mm-top">
 						<h1 className="title">Machines</h1>
-						{addControl}
+						<div className="mm-top-actions">
+							{toolbar}
+							{addControl}
+						</div>
 					</div>
 					{statusLine}
 				</>

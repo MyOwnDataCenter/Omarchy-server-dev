@@ -23,12 +23,11 @@ import {autostartHint, snapshotFootnote} from './sections'
 import {SnapshotsSection} from './SnapshotsSection'
 import {DevicesPanel} from '../../usb'
 import {NixosConfigPanel} from '../../nixos/NixosConfigPanel'
-import {StoragePage} from '../../screens/Storage'
 import {guestAgent} from '../../swarm/guestLink'
 import {agentMay, useSwarm} from '../../swarm/Swarm'
 import {bytes, haptic, machineStatus, useConfirm} from '../../ui'
-import {useSectionPlace} from './sectionPlace'
-import type {FeatureId, MachineCaps, MachinePowerState, PowerActionId} from './features'
+import {AddressList} from './HourlyCharts'
+import {featuresFor, type FeatureId, type MachineCaps, type MachinePowerState, type PowerActionId} from './features'
 import {MachinePage} from './MachinePage'
 
 const TerminalScreen = lazy(() => import('../../Terminal').then((m) => ({default: m.TerminalScreen})))
@@ -48,18 +47,16 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack}: {machine
 	const power = usePowerActions({id: m.id, name: m.name, state: m.state, protected: m.protected})!
 	const machineAction = useMachineAction()
 	const swarm = useSwarm()
-	const place = useSectionPlace()
 	const agent = guestAgent(swarm.data ?? [], m.id)
 	const live = m.state === 'running' && !!agent?.online
 	const [moving, setMoving] = useState(false)
 	const [section, setSection] = useState<FeatureId>('summary')
-	const [storage, setStorage] = useState<{agentId: string; name: string} | null>(null)
 	const [guestTerm, setGuestTerm] = useState<{id: string; name: string; input?: string} | null>(null)
 	const busy = status.kind === 'busy' || power.pending
 	const caps: MachineCaps = {
 		files: !!(agent && agentMay(agent, 'files')),
-		apps: true,
-		storage: true,
+		apps: live,
+		storage: !!(agent?.online && agentMay(agent, 'storage')),
 		network: true,
 		devices: true,
 		clips: true,
@@ -72,6 +69,7 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack}: {machine
 		monitor: true,
 		history: true,
 	}
+	const shown = featuresFor('vm', caps).includes(section) ? section : 'summary'
 	const onPower = (id: PowerActionId) => {
 		if (id === 'start') power.start()
 		else if (id === 'resume') power.resume()
@@ -80,9 +78,6 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack}: {machine
 		else if (id === 'pause') power.pause()
 		else if (id === 'stop') void power.stop()
 		else if (id === 'hibernate') void power.hibernate()
-	}
-	const openStorage = (target: {agentId: string; name: string}) => {
-		place('storage', <StoragePage target={target} />, () => setStorage(target))
 	}
 	if (guestTerm) {
 		return (
@@ -142,9 +137,8 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack}: {machine
 		<GuestLive
 			inlineLead
 			machine={m}
+			address={d && d.guestIps.length > 0 ? <AddressList addresses={d.guestIps} /> : <AddressList note={`${typeof location !== 'undefined' ? location.hostname : 'This server'} (shared with the server; forward ports to reach it)`} />}
 			onOpenDesktop={onConsole}
-			onOpenStorage={openStorage}
-			onBackups={() => setSection('backups')}
 			onOpenTerminal={(next, input) => setGuestTerm({id: next.id, name: next.name, input})}
 			onOpenStore={() => (onClose(), openStore({id: m.id, kind: 'guest', name: m.name}))}
 			tabs={(sections) => (
@@ -154,7 +148,7 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack}: {machine
 					status={status}
 					caps={caps}
 					powerState={busy ? 'busy' : vmPowerState(m.state)}
-					section={section}
+					section={shown}
 					onSection={setSection}
 					onPower={onPower}
 					terminal={{
@@ -163,7 +157,9 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack}: {machine
 					}}
 					desktop={{enabled: m.state === 'running', onOpen: onConsole}}
 					pin={<PinButton pin={{kind: 'vm', id: m.id, computer: SERVER_FLEET_ID}} name={m.name} />}
+					install={sections.lead}
 					stats={sections.live}
+					facts={sections.facts}
 					onBack={onBack}
 				>
 					<MoveGuestSheet open={moving} onClose={() => setMoving(false)} kind="vm" id={m.id} name={m.name} currentHostId={m.hostId || 'server'} />
@@ -173,9 +169,8 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack}: {machine
 							{/^\[[\w-]+\]$/.test(m.errorMessage) ? m.errorMessage.slice(1, -1).replace(/-/g, ' ') : m.errorMessage}
 						</div>
 					)}
-					{sections.lead}
-					{section === 'summary' && panel('summary')}
-					{section === 'files' && (
+					{shown === 'summary' && panel('summary')}
+					{shown === 'files' && (
 							<FilesSection
 								name={m.name}
 								stopped={m.state !== 'running'}
@@ -183,11 +178,11 @@ export function VmMachinePage({machine: m, onClose, onConsole, onBack}: {machine
 								windowId={`guest:${m.id}`}
 							/>
 						)}
-						{section === 'apps' && sections.apps}
-						{section === 'storage' && (storage ? <StoragePage target={storage} onBack={() => setStorage(null)} /> : sections.storage)}
-						{section === 'backups' && (d ? <VmBackups d={d} folderBackups={sections.folderBackups} /> : sections.backups)}
-						{section === 'manage' && sections.manage}
-						{section !== 'summary' && section !== 'files' && section !== 'apps' && section !== 'storage' && section !== 'backups' && section !== 'manage' && panel(section)}
+						{shown === 'apps' && sections.apps}
+						{shown === 'storage' && sections.storage}
+						{shown === 'backups' && (d ? <VmBackups d={d} folderBackups={sections.folderBackups} /> : sections.folderBackups)}
+						{shown === 'manage' && sections.manage}
+						{shown !== 'summary' && shown !== 'files' && shown !== 'apps' && shown !== 'storage' && shown !== 'backups' && shown !== 'manage' && panel(shown)}
 				</MachinePage>
 			)}
 		/>
@@ -226,8 +221,7 @@ function VmNetwork({machine: m}: {machine: Machine}) {
 	return (
 		<NetworkSection
 			before={<PendingBanner d={m} />}
-			addresses={m.ipAddress ? [m.ipAddress] : undefined}
-			footer={`${m.name} is on the server's private network${m.ipAddress ? ` (${m.ipAddress})` : ''}. Forward a port to reach a service inside it from your other devices.`}
+			footer={`${m.name} is on the server's private network. Forward a port to reach a service inside it from your other devices.`}
 			rows={forwards.map((f) => ({
 				id: f.id,
 				outside: String(f.hostPort),
@@ -312,6 +306,8 @@ function VmOptions({
 								delay: String(o.startupDelay ?? 0),
 								hint,
 								orderHint: 'Lower starts first; empty for any.',
+								orderMax: 999,
+								delayMax: 600,
 								delayLabel: 'Delay after (seconds)',
 								disabled: action.isPending,
 								onToggle: (on) => set({onBoot: on}, `Start at boot ${on ? 'on' : 'off'}`),

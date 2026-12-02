@@ -1,6 +1,7 @@
 import type {ReactNode} from 'react'
+import {useQuery} from '@tanstack/react-query'
 
-import type {ThermalSensor} from '../api'
+import {query, type ThermalSensor} from '../api'
 import {useBattery, useCpu, useDisk, useGpus, useMemory, useTemp, useUptime} from '../data'
 import {BatteryRing} from './BatteryRing'
 import type {FleetRings, GaugeKind} from './aggregate'
@@ -58,6 +59,16 @@ export function useServerGaugeMetrics(): {metrics: SwarmMetrics; temp: number | 
 		sensors: temp.data?.sensors ?? null,
 		uptime: uptime.data,
 	}
+}
+
+export type SystemHistoryPoint = {t: number; cpu: number; memPct: number | null; diskPct: number | null; netRx: number | null; netTx: number | null}
+
+export function useSystemHistory(range: '1h' | '24h') {
+	return useQuery({
+		queryKey: ['system.history', range],
+		queryFn: () => query<{range: '1h' | '24h'; points: SystemHistoryPoint[]}>('system.history', {range}),
+		refetchInterval: 10_000,
+	})
 }
 
 /** This server's readings on its card. The account's stat view decides the drawing. */

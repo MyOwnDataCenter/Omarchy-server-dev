@@ -67,17 +67,18 @@ export const POWER: Record<PowerActionId, PowerSpec> = {
 	restart: {label: 'Restart', icon: 'restart', color: 'var(--blue)'},
 	pause: {label: 'Pause', icon: 'pulse', color: 'var(--yellow)'},
 	stop: {label: 'Stop', icon: 'stop', color: 'var(--red)'},
-	suspend: {label: 'Suspend', icon: 'power', color: 'var(--blue)'},
+	suspend: {label: 'Suspend', icon: 'power', color: 'var(--orange, #f59e0b)'},
 	hibernate: {label: 'Hibernate', icon: 'download', color: 'var(--teal)'},
 }
 
 // A container cannot do Apps, Storage, or Devices. Devices is USB, so a server or a computer still gets it when that cap is on.
 const CONTAINER_BLOCK: ReadonlySet<FeatureId> = new Set(['apps', 'storage', 'devices'])
 
-/** Ids in FEATURE_ORDER. Summary and Options are always on. Hardware, Cloud-Init, Monitor, and Task history are virtual-machine caps. */
+/** Ids in FEATURE_ORDER. Summary is always on. Options is a virtual machine or a system container. Hardware, Cloud-Init, Monitor, and Task history are virtual-machine caps. */
 export function featuresFor(kind: MachineKind, caps: MachineCaps): FeatureId[] {
 	return FEATURE_ORDER.filter((id) => {
-		if (id === 'summary' || id === 'options') return true
+		if (id === 'summary') return true
+		if (id === 'options') return kind === 'vm' || kind === 'container'
 		if (id === 'hardware' || id === 'cloudinit' || id === 'monitor' || id === 'history') return kind === 'vm' && caps[id]
 		if (kind === 'container' && CONTAINER_BLOCK.has(id)) return false
 		return caps[id]

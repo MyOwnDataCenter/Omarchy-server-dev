@@ -39,6 +39,16 @@ test('entries the desktop cannot draw are dropped, the rest stay', () => {
 	assert.deepEqual(out, [good])
 })
 
+test('a section window needs a section and a machine, or this server', () => {
+	const stored = (payload) => win({id: 's1', kind: 'section', key: 'section:storage', payload})
+	assert.equal(restoreWindows([stored(undefined)]).length, 0)
+	assert.equal(restoreWindows([stored({section: 'storage'})]).length, 0)
+	assert.equal(restoreWindows([stored({host: true})]).length, 0)
+	assert.equal(restoreWindows([stored({section: 'storage', host: true})]).length, 1)
+	assert.equal(restoreWindows([stored({section: 'storage', agent: {id: 'abc', name: 'Den'}})]).length, 1)
+	assert.equal(restoreWindows([stored({section: 'backups', agent: {name: 'Den'}})]).length, 0)
+})
+
 test('the desktop restores its windows through the same check', () => {
 	const src = readFileSync(new URL('../web/src/desktop/Desktop.tsx', import.meta.url), 'utf8')
 	assert.match(src, /restoreWindows<Win>\(load<unknown>\(STORE_KEY, \[\]\)\)/)

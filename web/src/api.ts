@@ -347,6 +347,7 @@ export type SystemStats = {
 	gpu: GpuUsage
 	battery: BatteryUsage
 	uptime: number
+	net?: {rx: number | null; tx: number | null} | null
 }
 /** Share of the space you can use that's in use (like df: space kept back for the system isn't counted). */
 /** The server's space across its main drive and the other drives it has mounted. */
