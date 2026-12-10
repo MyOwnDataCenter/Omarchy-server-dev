@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 
-import {afterFailure, canResume, jobToast, resumeIds, transferProgress, TRANSIENT_TRIES} from '../omarchyd/transferRules.mjs'
+import {afterFailure, canResume, jobToast, LINK_WAIT_MS, resumeIds, retryLink, transferProgress, TRANSIENT_TRIES} from '../omarchyd/transferRules.mjs'
 
 const item = (over) => ({
 	clipId: 'a',
@@ -16,6 +16,41 @@ const item = (over) => ({
 test('progress counts what has landed and names the clip that is moving', () => {
 	const items = [item({clipId: 'a', state: 'done'}), item({clipId: 'b', name: 'Photo', state: 'sending'}), item({clipId: 'c', state: 'waiting'})]
 	assert.deepEqual(transferProgress(items), {done: 1, total: 3, current: 'Photo'})
+})
+
+test('a dropped connection is tried again until the computer has actually stayed away', () => {
+	const first = afterFailure(item({tries: 2}), 'link', 'The computer went offline', 3, 1_000)
+	assert.equal(first.pause, false)
+	assert.equal(first.item.state, 'waiting')
+	assert.equal(first.item.tries, 2)
+	assert.equal(first.item.error, null)
+	assert.equal(first.item.linkSince, 1_000)
+	const still = afterFailure(first.item, 'link', 'That computer is offline right now', 3, 1_000 + 2 * 60_000 - 1)
+	assert.equal(still.pause, false)
+	const gone = afterFailure(first.item, 'link', 'The computer went offline', 3, 1_000 + 2 * 60_000)
+	assert.equal(gone.pause, true)
+	assert.equal(gone.item.state, 'failed')
+	assert.equal(gone.item.reason, 'link')
+	assert.match(gone.item.error, /went offline/)
+	assert.equal(canResume('paused', [gone.item]), true)
+})
+
+test('a dropped step is tried again, and a computer that stays away is reported', async () => {
+	let tries = 0
+	let clock = 0
+	const sent = await retryLink(async () => {
+		tries += 1
+		if (tries < 3) throw new Error('The computer reconnected')
+		return 'sent'
+	}, {now: () => clock, sleep: async () => { clock += 1_000 }})
+	assert.equal(sent, 'sent')
+	assert.equal(tries, 3)
+	clock = 0
+	await assert.rejects(
+		retryLink(async () => { throw new Error('The computer went offline') }, {now: () => clock, sleep: async () => { clock += LINK_WAIT_MS }}),
+		/went offline/,
+	)
+	await assert.rejects(retryLink(async () => { throw new Error('out of space') }, {now: () => 0, sleep: async () => {}}), /out of space/)
 })
 
 test('a short drop is tried again, and the third failure pauses the transfer', () => {

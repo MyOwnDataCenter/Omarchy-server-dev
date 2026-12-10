@@ -17,7 +17,7 @@ import JSZip from 'jszip'
 import {accountNotice} from './toasts.mjs'
 import {incusSocketPath, incusSocketRequest, listIncusDirectory, parseContainerPath, statIncusPath} from './incus-files.mjs'
 import {nextCopyName} from './toServerName.mjs'
-import {TOAST_LIFE_MS} from './transferRules.mjs'
+import {retryLink, TOAST_LIFE_MS} from './transferRules.mjs'
 import {createHash} from 'node:crypto'
 import {createReadStream, createWriteStream, existsSync} from 'node:fs'
 import {copyFile, mkdir, mkdtemp, open, readFile as readFs, readdir, rm, stat, statfs, writeFile as writeFs} from 'node:fs/promises'
@@ -2298,9 +2298,9 @@ export function createContainers({run = defaultRun, reservedPorts = [], user = o
 		if (onBytes) await onBytes(0, size)
 		while (offset < size) {
 			const length = Math.min(MOVE_CHUNK, size - offset)
-			const chunk = await readContainerChunk(source, file, offset, length)
+			const chunk = await retryLink(() => readContainerChunk(source, file, offset, length))
 			if (!chunk.bytes) throw new RpcError('BAD_GATEWAY', 'The backup stopped early')
-			await writeContainerChunk(dest, file, offset, chunk.data)
+			await retryLink(() => writeContainerChunk(dest, file, offset, chunk.data))
 			offset += chunk.bytes
 			if (onBytes && (offset === size || offset - reported >= 1024 * 1024)) {
 				reported = offset

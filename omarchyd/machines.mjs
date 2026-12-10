@@ -12,7 +12,7 @@
 // on first boot; only a SHA-512 crypt hash of the password is written, never the password.
 import {writeAtomic} from './atomic.mjs'
 import {accountNotice} from './toasts.mjs'
-import {TOAST_LIFE_MS} from './transferRules.mjs'
+import {retryLink, TOAST_LIFE_MS} from './transferRules.mjs'
 import {createKeyedLock} from './locks.mjs'
 import {execFile} from 'node:child_process'
 import {createHash, randomBytes} from 'node:crypto'
@@ -3856,15 +3856,15 @@ function domainXml(m, kvm, uuid = '') {
 		for (const file of files) {
 			const size = Number(file.size) || 0
 			if (!size) {
-				await writeMoveChunk(dest, backupId, file, 0, '')
+				await retryLink(() => writeMoveChunk(dest, backupId, file, 0, ''))
 				continue
 			}
 			let offset = 0
 			while (offset < size) {
 				const length = Math.min(MOVE_CHUNK, size - offset)
-				const chunk = await readMoveChunk(source, backupId, file, offset, length)
+				const chunk = await retryLink(() => readMoveChunk(source, backupId, file, offset, length))
 				if (!chunk.bytes) throw new RpcError('BAD_GATEWAY', 'The backup stopped early')
-				await writeMoveChunk(dest, backupId, file, offset, chunk.data)
+				await retryLink(() => writeMoveChunk(dest, backupId, file, offset, chunk.data))
 				offset += chunk.bytes
 				done += chunk.bytes
 				await report(false)

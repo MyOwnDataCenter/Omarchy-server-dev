@@ -8,7 +8,7 @@ import {readJsonState, writeAtomic} from './atomic.mjs'
 import {parseContainerPath} from './incus-files.mjs'
 import {RpcError} from './rpc.mjs'
 import {fromMachineFolder} from './toServerName.mjs'
-import {afterFailure, canResume, FOLDER_FROM_COMPUTER, FOLDER_TO_COMPUTER, jobToast, keepsTrying, MISSING_FILE, resumeIds, TOAST_LIFE_MS, transferProgress} from './transferRules.mjs'
+import {afterFailure, canResume, FOLDER_FROM_COMPUTER, FOLDER_TO_COMPUTER, isLinkDrop, jobToast, keepsTrying, MISSING_FILE, resumeIds, TOAST_LIFE_MS, transferProgress} from './transferRules.mjs'
 
 const USER_ID = /^[A-Za-z0-9_-]{1,64}$/
 const JOB_ID = /^[0-9a-f]{16}$/
@@ -38,6 +38,7 @@ function reasonOf(error) {
 	if (code === 'NOT_FOUND' || /gone|isn’t in the book|isn't in the book/i.test(message) || MISSING_FILE.test(message)) return 'gone'
 	if (message.includes(FOLDER_TO_COMPUTER) || message.includes(FOLDER_FROM_COMPUTER)) return 'refused'
 	if (/out of space/i.test(message)) return 'space'
+	if (isLinkDrop(message)) return 'link'
 	return 'transient'
 }
 
@@ -59,7 +60,7 @@ function shownProgress(job) {
 	return items
 }
 
-export function createTransfers({dataDir, paste, stat = async () => null, toasts, now = () => Date.now()} = {}) {
+export function createTransfers({dataDir, paste, stat = async () => null, toasts, now = () => Date.now(), sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))} = {}) {
 	let moveFile = async () => {
 		throw new RpcError('BAD_REQUEST', 'File transfers aren’t available')
 	}
@@ -259,17 +260,17 @@ export function createTransfers({dataDir, paste, stat = async () => null, toasts
 				const found = await stat(result.path).catch(() => null)
 				size = found?.size ?? null
 			}
-			const pause = await withFile(userId, async () => {
+			const outcome = await withFile(userId, async () => {
 				const book = await load(userId)
 				const job = book.jobs?.find((row) => row.id === step.id)
 				const item = job?.items.find((row) => sameItem(row, step))
-				if (!job || !item) return false
+				if (!job || !item) return {pause: false, wait: 0}
 				if (error) {
-					const next = afterFailure(item, reasonOf(error), String(error.message ?? 'That file didn’t send'))
+					const next = afterFailure(item, reasonOf(error), String(error.message ?? 'That file didn’t send'), undefined, now())
 					Object.assign(item, next.item, {path: null, size: null})
 					if (next.pause) job.state = 'paused'
 					await save(userId, book.jobs)
-					return next.pause
+					return {pause: next.pause, wait: next.wait || 0}
 				}
 				item.path = result?.path ?? null
 				item.size = size
@@ -278,11 +279,13 @@ export function createTransfers({dataDir, paste, stat = async () => null, toasts
 				item.state = 'done'
 				item.reason = null
 				item.error = null
+				item.linkSince = null
 				if (job.cancel) job.state = 'cancelled'
 				await save(userId, book.jobs)
-				return false
+				return {pause: false, wait: 0}
 			})
-			if (pause) {
+			if (outcome.wait) await sleep(outcome.wait)
+			if (outcome.pause) {
 				try {
 					const book = await load(userId)
 					const job = book.jobs?.find((row) => row.id === step.id)
@@ -364,6 +367,7 @@ export function createTransfers({dataDir, paste, stat = async () => null, toasts
 			if (!canResume(row.state, row.items)) throw new RpcError('PRECONDITION_FAILED', 'That transfer can’t be resumed')
 			row.state = 'running'
 			row.cancel = false
+			for (const item of row.items) if (item.reason === 'link') item.linkSince = null
 			await save(who, book.jobs)
 			return row
 		})

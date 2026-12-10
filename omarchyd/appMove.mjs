@@ -4,6 +4,7 @@ import {execFile} from 'node:child_process'
 import {open} from 'node:fs/promises'
 import {promisify} from 'node:util'
 import YAML from 'yaml'
+import {retryLink} from './transferRules.mjs'
 
 const exec = promisify(execFile)
 
@@ -165,17 +166,18 @@ export async function writeChunk(file, offset, data) {
 }
 
 /** Copy an archive in pieces. `read` and `write` see one window at a time. */
-export async function relayFile({size, read, write, onBytes}) {
+export async function relayFile({size, read, write, onBytes, now, sleep}) {
 	const total = Number(size) || 0
 	if (total < 1) throw new Error('That copy has no files')
+	const again = (run) => retryLink(run, {...(now ? {now} : {}), ...(sleep ? {sleep} : {})})
 	let offset = 0
 	let reported = 0
 	if (onBytes) await onBytes(0, total)
 	while (offset < total) {
 		const length = Math.min(MOVE_CHUNK, total - offset)
-		const chunk = await read(offset, length)
+		const chunk = await again(() => read(offset, length))
 		if (!chunk?.bytes) throw new Error('The copy stopped early')
-		await write(offset, chunk.data)
+		await again(() => write(offset, chunk.data))
 		offset += chunk.bytes
 		if (onBytes && (offset === total || offset - reported >= 1024 * 1024)) {
 			reported = offset
