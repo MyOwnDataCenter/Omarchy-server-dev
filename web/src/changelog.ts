@@ -4,6 +4,20 @@ export type Release = {version: string; date: string; title: string; added?: str
 
 export const CHANGELOG: Release[] = [
 	{
+		version: '0.9.149',
+		date: '2026-12-10',
+		title: 'Settings and System each have a job',
+		added: [
+			'Settings is you and the product: your profile, appearance, Assistant, sign-in, connection, machine tabs, and the software update.',
+			'System is this server: how it’s doing, where it is, how often computers are checked, and power.',
+			'Machine tabs keep one order for every machine.',
+		],
+		fixed: [
+			'A transfer keeps going when the connection drops for a moment, and waits up to two minutes for it to come back.',
+			'Opening an update note scrolls to Check or Update and marks that button.',
+		],
+	},
+	{
 		version: '0.9.148',
 		date: '2026-12-09',
 		title: 'See what’s running',
