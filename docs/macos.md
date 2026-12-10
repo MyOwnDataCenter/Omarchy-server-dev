@@ -60,7 +60,7 @@ Good to know:
 
 ## How it's tested
 
-`.github/workflows/macos.yml` runs the real installer on macOS 14 and 15 (piped into macOS's own bash
+`.github/workflows/macos.yml` runs the real installer on macOS 15 (Apple silicon and Intel) (piped into macOS's own bash
 3.2, as `curl … | bash` does), then checks the agents, HTTP and HTTPS, every read-only endpoint
 (`scripts/smoke-endpoints.mjs`), the terminal (`scripts/smoke-terminal.mjs`), restart/stop/start, a
 second install, and uninstall. GitHub's Mac runners can't run VMs, so Podman's VM is skipped there

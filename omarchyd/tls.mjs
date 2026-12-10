@@ -192,9 +192,11 @@ export async function ensureTls({dir = defaultTlsDir(), names = serverNames()} =
 			await rm(join(dir, 'server.json'), {force: true})
 			chosen = {dns: chosen.dns.filter((d) => dnsAllowed(d, permittedDns(short))), ips: chosen.ips.filter(privateAddress)}
 		}
+		// The common name is capped at 64 bytes like the authority's (a Mac's "<long name>.local" can be
+		// longer); browsers read the names from subjectAltName, which keeps the full host.
 		const san = [...chosen.dns.map((d) => `DNS:${d}`), ...chosen.ips.map((i) => `IP:${i}`)].join(',')
 		await writeFile(join(dir, 'ext.cnf'), `basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=${san}\n`)
-		await openssl(['req', '-new', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-keyout', 'server.key.new', '-out', 'server.csr', '-subj', `/CN=${host}`], {cwd: dir})
+		await openssl(['req', '-new', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-keyout', 'server.key.new', '-out', 'server.csr', '-subj', `/CN=${host.slice(0, 64)}`], {cwd: dir})
 		// 397 days: the longest browsers accept for a server certificate.
 		await openssl(['x509', '-req', '-in', 'server.csr', '-CA', 'ca.crt', '-CAkey', 'ca.key', '-CAcreateserial', '-out', 'server.crt.new', '-days', '397', '-extfile', 'ext.cnf'], {cwd: dir})
 		await rename(join(dir, 'server.key.new'), join(dir, 'server.key'))

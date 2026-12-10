@@ -24,7 +24,7 @@ async function authorityFor(t, host) {
 	assert.match(made.cert, /BEGIN CERTIFICATE/)
 	execFileSync('openssl', ['verify', '-CAfile', join(dir, 'ca.crt'), join(dir, 'server.crt')], {stdio: 'ignore'})
 	const server = subjectOf(join(dir, 'server.crt'))
-	assert.equal(server, `subject=CN=${host}`, 'the server certificate keeps the full host as its CN')
+	assert.equal(server, `subject=CN=${host.slice(0, 64)}`, 'the server certificate keeps the host as its CN, up to 64 bytes')
 	const ca = subjectOf(join(dir, 'ca.crt'))
 	const cn = ca.slice(ca.indexOf('CN=') + 3)
 	assert.ok(Buffer.byteLength(cn) <= 64, `authority CN is ${Buffer.byteLength(cn)} bytes: ${cn}`)
@@ -47,4 +47,13 @@ test('a 63-character device name still creates the authority', async (t) => {
 	const host = 'a'.repeat(63)
 	const ca = await authorityFor(t, host)
 	assert.equal(ca, `subject=O=Omarchy Server, CN=Omarchy Server ${'a'.repeat(49)}`)
+})
+
+// A Mac's hostname is its ComputerName plus ".local", and can be longer than 64 (a CI runner's is
+// about 70). The server certificate's CN stops at 64 bytes; its names are in subjectAltName.
+test('a hostname over 64 characters still gets a server certificate', async (t) => {
+	const host = `sjc22-bm211-${'b'.repeat(52)}.local`
+	assert.ok(host.length > 64)
+	const ca = await authorityFor(t, host)
+	assert.equal(ca, `subject=O=Omarchy Server, CN=Omarchy Server ${host.slice(0, 49)}`)
 })
