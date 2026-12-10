@@ -53,7 +53,7 @@ import {restoreWindows} from './restoreWindows'
 import {loadWallpaper} from './wallpaperLoader'
 import {sameShellWindows} from './extraWindow'
 import {overviewEnterOpensApp} from './overviewEnter'
-import {OPEN_SETTINGS, SHOW_SHELL_KEY, rememberAppearanceFocus, rememberSettingsPage, settingsPayloadFor, settingsRemountKey} from './settingsPage'
+import {OPEN_SETTINGS, SHOW_SHELL_KEY, openSoftwareUpdate, rememberAppearanceFocus, rememberSettingsPage, settingsPayloadFor, settingsRemountKey} from './settingsPage'
 import {clampDragY, clampWindowRect} from './windowGeometry'
 import {
 	RAIL_DIALOG_MIN_H,
@@ -2806,7 +2806,7 @@ function TopBar(p: {
 									<div key={n} className={`pop-note${n === 'update-available' ? ' update' : ''}`}>
 										<Icon name={n === 'update-available' ? 'download' : 'bell'} size={18} />
 										{n === 'update-available' ? (
-											<button className="pop-note-go" onClick={() => (p.setMenu(null), p.onSettings())}>
+											<button className="pop-note-go" onClick={() => (p.setMenu(null), openSoftwareUpdate())}>
 												<b>{noteText(n)}</b>
 												<small>See what’s new and update in Settings</small>
 											</button>

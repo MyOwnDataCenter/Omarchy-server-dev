@@ -23,6 +23,7 @@ import {WhatsNewSheet, allReleases} from '../WhatsNew'
 import {clearTotpSetupQuery} from './twoFactorQuery'
 import {ReinstallRow} from '../ReinstallCommand'
 import {MIN_PASSWORD_LENGTH, PASSWORD_SHEET_SUBTITLE, browserName, updateFinished, updateStartFailure} from './settingsHelpers'
+import {takeSoftwareUpdateFocus} from '../desktop/settingsPage'
 import {safeSession} from '../safeStorage'
 import {FormSheet, useSave} from './formSheet'
 function useQ<T>(path: string, input?: unknown, opts: {enabled?: boolean; refetchInterval?: number | false; staleTime?: number; refetchOnWindowFocus?: boolean; refetchOnReconnect?: boolean} = {}) {
@@ -86,6 +87,8 @@ export function Settings({
 	const [updateError, setUpdateError] = useState<string | null>(null)
 	const [notes, setNotes] = useState(false)
 	const [updateNotes, setUpdateNotes] = useState(false)
+	const [showUpdate, setShowUpdate] = useState(() => takeSoftwareUpdateFocus(safeSession))
+	const updateSection = useRef<HTMLDivElement>(null)
 	const status = useQ<{running: boolean; progress: number; description: string; error: boolean | string}>('system.updateStatus', undefined, {
 		enabled: owner && updating,
 		refetchInterval: updating ? 1500 : false,
@@ -125,6 +128,20 @@ export function Settings({
 		if (status.data?.running) sawRunning.current = true
 		else if (updateFinished(sawRunning.current, status.data)) location.reload()
 	}, [updating, status.data])
+	// The update notification opens this page, then this brings Software update into view and marks the button.
+	useEffect(() => {
+		if (!showUpdate) return
+		const section = updateSection.current
+		const button = section?.querySelector<HTMLButtonElement>('.settings-update-action')
+		const target = button ?? section
+		if (target) {
+			const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+			target.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'center'})
+			button?.focus({preventScroll: true})
+		}
+		const timer = window.setTimeout(() => setShowUpdate(false), 2600)
+		return () => window.clearTimeout(timer)
+	}, [showUpdate, check.data?.available, updating, updateError])
 
 	const revoke = async (s: ActiveSession) => {
 		const d = describeSession(s)
@@ -266,6 +283,7 @@ export function Settings({
 			</Group>
 
 			{owner && (
+				<div ref={updateSection} id="software-update" className={showUpdate ? 'settings-update-focus' : undefined}>
 				<Group title="Software update">
 					<Row icon="sparkle" color="var(--pink)" label="What’s new" value={<VersionTag version={boot.touch.version} info={boot.server} />} onClick={() => setNotes(true)} />
 					{notes && <WhatsNewSheet releases={allReleases(boot.touch.version)} version={boot.touch.version} onClose={() => setNotes(false)} />}
@@ -279,7 +297,7 @@ export function Settings({
 								<b style={{fontWeight: 600}}>The update didn’t install</b>
 								<span>{updateError}</span>
 							</span>
-							<button className="btn small" onClick={() => (check.refetch(), startUpdate())}>
+							<button className="btn small settings-update-action" onClick={() => (check.refetch(), startUpdate())}>
 								Try again
 							</button>
 						</div>
@@ -302,7 +320,7 @@ export function Settings({
 								color="var(--accent)"
 								label={`${check.data.name ?? check.data.version} available`}
 								trailing={
-									<button className="btn primary small" onClick={startUpdate}>
+									<button className="btn primary small settings-update-action" onClick={startUpdate}>
 										Update
 									</button>
 								}
@@ -322,7 +340,7 @@ export function Settings({
 							color="var(--green)"
 							label={check.isFetching ? 'Checking…' : check.error ? 'Couldn’t check for updates' : check.data?.channel === 'prerelease' ? 'Up to date · Pre-release' : 'Up to date'}
 							trailing={
-								<button className="btn get" onClick={() => check.refetch()} disabled={check.isFetching}>
+								<button className="btn get settings-update-action" onClick={() => check.refetch()} disabled={check.isFetching}>
 									Check
 								</button>
 							}
@@ -330,6 +348,7 @@ export function Settings({
 					)}
 					<ReinstallRow />
 				</Group>
+				</div>
 			)}
 
 			<p className="footer-note">

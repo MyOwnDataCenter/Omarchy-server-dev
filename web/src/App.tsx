@@ -19,7 +19,7 @@ import {TransferDetailHost} from './transfers/TransferJobs'
 import {RemoveComputerHost} from './swarm/removeHost'
 import {MovePinSettle} from './fleet/MovePinSettle'
 import {resetDeskConfig} from './desktop/config'
-import {OPEN_SETTINGS} from './desktop/settingsPage'
+import {OPEN_SETTINGS, openSoftwareUpdate} from './desktop/settingsPage'
 import {safeSession} from './safeStorage'
 import {phoneSettingsGearAction} from './settingsChrome'
 import {ScreenErrorBoundary} from './screenBoundary'
@@ -478,10 +478,7 @@ function Shell({boot, prefs, setPrefs, onSignedOut, reopenAssistant}: {boot: Boo
 				onClose={() => setBellOpen(false)}
 				onOpen={(n) => {
 					setBellOpen(false)
-					if (n === 'update-available') {
-						safeSession.remove('omarchy-server:settings-page')
-						go('settings')
-					}
+					if (n === 'update-available') openSoftwareUpdate()
 				}}
 			/>
 		</>

@@ -1,3 +1,5 @@
+import {safeSession} from '../safeStorage.ts'
+
 export const SETTINGS_PAGE_STORAGE_KEY = 'omarchy-server:settings-page'
 export const APPEARANCE_FOCUS_KEY = 'omarchy-server:appearance-focus'
 // Set just before leaving the phone layout so the desktop, once it mounts, shows the shell
@@ -31,4 +33,18 @@ export function takeAppearanceFocus(storage: {getItem: (key: string) => string |
 export const OPEN_SETTINGS = 'omarchy-open-settings'
 export function openSettingsPage(page: string): void {
 	window.dispatchEvent(new CustomEvent<string>(OPEN_SETTINGS, {detail: page}))
+}
+
+// The update notification asks Settings to scroll to Software update and mark Check or Update.
+export const SOFTWARE_UPDATE_FOCUS_KEY = 'omarchy-server:software-update-focus'
+
+export function takeSoftwareUpdateFocus(storage: {get: (key: string) => string | null; remove: (key: string) => void}): boolean {
+	if (storage.get(SOFTWARE_UPDATE_FOCUS_KEY) !== '1') return false
+	storage.remove(SOFTWARE_UPDATE_FOCUS_KEY)
+	return true
+}
+
+export function openSoftwareUpdate(): void {
+	safeSession.set(SOFTWARE_UPDATE_FOCUS_KEY, '1')
+	openSettingsPage('main')
 }
