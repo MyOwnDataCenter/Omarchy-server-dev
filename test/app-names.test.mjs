@@ -12,6 +12,7 @@ import {gitArgv} from './git-nosign.mjs'
 import {createApps, pickLanIp} from '../omarchyd/apps.mjs'
 import {cleanName, createNamePublisher, nameProblem, suggestName} from '../omarchyd/mdns.mjs'
 import {APP_NAMES_FILE, ensureTls} from '../omarchyd/tls.mjs'
+import {createNames} from '../omarchyd/names.mjs'
 
 const git = (args, cwd) => execFileSync('git', gitArgv(args), {cwd, stdio: 'pipe'}).toString()
 
@@ -98,12 +99,13 @@ test('without Avahi the name says what to turn on', () => {
 test('app names go in the server’s certificate', async () => {
 	const dir = await mkdtemp(join(os.tmpdir(), 'app-names-tls-'))
 	try {
-		await writeFile(join(dir, APP_NAMES_FILE), JSON.stringify(['ha.local', 'evil.example.com', 'a.b.local']))
+		await writeFile(join(dir, APP_NAMES_FILE), JSON.stringify(['ha.local', 'ha.lan', 'evil.example.com', 'a.b.local']))
 		await ensureTls({dir, names: {dns: ['localhost', 'box.local'], ips: ['127.0.0.1']}})
 		const info = JSON.parse(await readFile(join(dir, 'server.json'), 'utf8'))
-		assert.deepEqual(JSON.parse(info.names).dns, ['box.local', 'ha.local', 'localhost'])
+		assert.deepEqual(JSON.parse(info.names).dns, ['box.local', 'ha.lan', 'ha.local', 'localhost'])
 		const text = execFileSync('openssl', ['x509', '-in', join(dir, 'server.crt'), '-noout', '-ext', 'subjectAltName']).toString()
 		assert.match(text, /DNS:ha\.local/)
+		assert.match(text, /DNS:ha\.lan/)
 		assert.doesNotMatch(text, /example\.com/)
 	} finally {
 		await rm(dir, {recursive: true, force: true})
@@ -133,7 +135,7 @@ test('an install takes the port and the name chosen for it, and the name follows
 		throw new Error(`${cmd} not simulated`)
 	}
 	const synced = []
-	const names = {
+	const publisher = {
 		available: () => ({ok: true, why: ''}),
 		sync: (m) => synced.push(Object.fromEntries(m)),
 		state: () => 'on',
@@ -159,13 +161,18 @@ test('an install takes the port and the name chosen for it, and the name follows
 		git(['init', '-q', '-b', 'main'], store)
 		git(['-c', 'user.name=t', '-c', 'user.email=t@t', 'add', '.'], store)
 		git(['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'store'], store)
+		const names = createNames({dataDir: join(root, 'data'), tlsDir: join(root, 'data', 'tls'), publisher, serverName: () => 'box', networks: () => [{address: '192.168.1.10', bits: 24}]})
 		apps = createApps({dataDir: join(root, 'data'), home: join(root, 'home'), allowFileStores: true, gatewayHost: '127.0.0.1', defaultStores: [{url: `file://${store}`}], run, systemApps: null, healEveryMs: 0, names})
+		await names.start()
 		const p = apps.procedures
 
 		const review = await p['apps.installReview'].run({appId: 'page'})
-		assert.deepEqual(review.address, {port: defaultPort, portMovable: true, name: {available: true, why: '', suggest: 'page'}})
+		assert.deepEqual(review.address, {port: defaultPort, portMovable: true, name: {available: true, why: '', suggest: 'page', on: false, mdns: true, mdnsWhy: '', server: 'box', suffix: 'lan'}})
 		assert.equal((await p['apps.installReview'].run({appId: 'hostapp'})).address.portMovable, false)
-		assert.equal((await p['apps.installReview'].run({appId: 'page', target: 'agent-1'})).address, undefined)
+		// On another computer: a name, but no port to choose.
+		const elsewhere = (await p['apps.installReview'].run({appId: 'page', target: 'agent-1'})).address
+		assert.equal(elsewhere.port, null)
+		assert.equal(elsewhere.name.suggest, 'page')
 
 		assert.deepEqual(await p['apps.portCheck'].run({appId: 'page', port: chosen}), {port: chosen, problem: '', suggest: null})
 		const inUse = await p['apps.portCheck'].run({appId: 'page', port: busyPort})
@@ -177,7 +184,8 @@ test('an install takes the port and the name chosen for it, and the name follows
 
 		await assert.rejects(p['apps.install'].run({appId: 'hostapp', port: 9999}), /runs its page on port 8123 itself/)
 		await assert.rejects(p['apps.install'].run({appId: 'page', port: busyPort}), /already uses port/)
-		await assert.rejects(p['apps.install'].run({appId: 'page', target: 'agent-1', name: 'page'}), /installs on this server/)
+		await assert.rejects(p['apps.install'].run({appId: 'page', target: 'agent-1', port: 9999}), /Choosing a port works for installs on this server/)
+		await assert.rejects(p['apps.install'].run({appId: 'page', name: 'box'}), /this server’s name/)
 
 		assert.equal(await p['apps.install'].run({appId: 'page', port: chosen, name: 'My-Page.local'}), true)
 		let row
@@ -190,15 +198,21 @@ test('an install takes the port and the name chosen for it, and the name follows
 		assert.equal(row.hostname, 'my-page')
 		assert.equal(row.hostnameState, 'on')
 		assert.deepEqual(synced.at(-1), {page: 'my-page'})
-		assert.deepEqual(JSON.parse(await readFile(join(root, 'data', 'tls', APP_NAMES_FILE), 'utf8').catch(() => '[]')), ['my-page.local'])
+		assert.equal(row.namesOn, false)
+		for (let i = 0; i < 40; i++) {
+			const listed = JSON.parse(await readFile(join(root, 'data', 'tls', APP_NAMES_FILE), 'utf8').catch(() => '[]'))
+			if (listed.includes('my-page.lan')) break
+			await new Promise((r) => setTimeout(r, 25))
+		}
+		assert.deepEqual(JSON.parse(await readFile(join(root, 'data', 'tls', APP_NAMES_FILE), 'utf8')), ['box.lan', 'my-page.lan', 'my-page.local'])
 
 		// Taken by this app now; another one can't have it.
-		assert.match((await p['apps.nameCheck'].run({appId: 'hostapp', name: 'my-page'})).problem, /Page already uses my-page\.local/)
+		assert.match((await p['apps.nameCheck'].run({appId: 'hostapp', name: 'my-page'})).problem, /page already uses my-page\./)
 		assert.equal((await p['apps.nameCheck'].run({appId: 'page', name: 'my-page'})).problem, '')
 
 		assert.deepEqual(await p['apps.setName'].run({appId: 'page', name: 'pg'}), {name: 'pg', state: 'on'})
 		assert.deepEqual(synced.at(-1), {page: 'pg'})
-		assert.deepEqual(await p['apps.setName'].run({appId: 'page', name: ''}), {name: ''})
+		assert.deepEqual(await p['apps.setName'].run({appId: 'page', name: ''}), {name: '', state: 'off'})
 		assert.deepEqual(synced.at(-1), {})
 		assert.equal((await p['apps.list'].run()).find((a) => a.id === 'page').hostname, undefined)
 

@@ -299,6 +299,8 @@ export type UserApp = {
 	/** Its name on the home network (ha for ha.local), and whether it's being announced. */
 	hostname?: string
 	hostnameState?: 'starting' | 'on' | 'taken' | 'waiting' | 'off'
+	/** The name server is on: hostname.lan opens it on every device that uses it, without a port. */
+	namesOn?: boolean
 	/** Which machine this install is on. Absent or "server" is this server. */
 	computerId?: string
 	computerName?: string
@@ -452,7 +454,7 @@ export type InstallReview = {
 	home?: string
 	oidc?: {supported: boolean; mode: 'auto' | 'assisted'; note?: string; issuerUrl: string; defaultOn: boolean}
 	/** This server only: its web page's port, and a name on the home network (ha.local). */
-	address?: {port: number | null; portMovable: boolean; name: {available: boolean; why: string; suggest: string}}
+	address?: {port: number | null; portMovable: boolean; name: {available: boolean; why: string; suggest: string; on?: boolean; mdns?: boolean; mdnsWhy?: string; server?: string; suffix?: string}}
 }
 
 export type OsImage = {

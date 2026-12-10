@@ -10,7 +10,19 @@ export type InstallAddressInfo = {
 	port: number | null
 	/** False when the app listens on its port itself (on the server's own network). */
 	portMovable: boolean
-	name: {available: boolean; why: string; suggest: string}
+	name: NameInfo
+}
+
+/** Names on the network: ha.lan with the name server on (any device), ha.local over mDNS (most devices). */
+export type NameInfo = {available: boolean; why: string; suggest: string; on?: boolean; mdns?: boolean; mdnsWhy?: string; server?: string; suffix?: string}
+
+/** What a name opens as, and how sure that is, for the line under a name. */
+export function nameHint(info: NameInfo, name: string, port: number | null) {
+	const lan = `${name}.${info.suffix || 'lan'}`
+	if (info.on) return `Every device that uses this server for names opens ${lan}. ${name}.local works too.`
+	const local = `${name}.local${port ? `:${port}` : ''}`
+	if (info.mdns) return `Opens as ${local} on most devices now. For ${lan} on every device, turn on the name server in Settings.`
+	return `Saved. It opens as ${lan} once the name server is on (Settings, Names on your network).`
 }
 
 /** What Install sends, and whether a problem is showing. */
@@ -31,10 +43,10 @@ const NAME_CHARS = /[^a-z0-9-]/g
 // Both are checked as you type. The server checks them again when you install.
 export function InstallAddress({appId, appName, info, onChange}: {appId: string; appName: string; info: InstallAddressInfo; onChange: (choice: AddressChoice) => void}) {
 	const [portText, setPortText] = useState(info.port ? String(info.port) : '')
-	const [name, setName] = useState(info.name.available ? info.name.suggest : '')
+	const [name, setName] = useState(info.name.suggest)
 	useEffect(() => {
 		setPortText(info.port ? String(info.port) : '')
-		setName(info.name.available ? info.name.suggest : '')
+		setName(info.name.suggest)
 		// A new app gets its own defaults. A refetch of the same one keeps what was typed.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [appId])
@@ -51,7 +63,7 @@ export function InstallAddress({appId, appName, info, onChange}: {appId: string;
 	const nameCheck = useQuery({
 		queryKey: ['apps.nameCheck', appId, settledName],
 		queryFn: () => query<{name: string; available: boolean; why: string; problem: string}>('apps.nameCheck', {appId, name: settledName}),
-		enabled: info.name.available && settledName !== '',
+		enabled: settledName !== '',
 		retry: false,
 		staleTime: 5_000,
 	})
@@ -71,7 +83,6 @@ export function InstallAddress({appId, appName, info, onChange}: {appId: string;
 	}, [port, name, portError, nameError, info.port, info.portMovable])
 
 	const shownPort = portError ? info.port : (port ?? info.port)
-	const address = name ? `${name}.local${shownPort ? `:${shownPort}` : ''}` : ''
 	return (
 		<div className="glass card install-address" style={{marginBottom: 16, borderRadius: 18}}>
 			<div style={{display: 'flex', gap: 12, alignItems: 'center', marginBottom: 8}}>
@@ -104,17 +115,16 @@ export function InstallAddress({appId, appName, info, onChange}: {appId: string;
 					<Field
 						label="Name on your network"
 						value={name}
-						placeholder={info.name.available ? info.name.suggest || 'name' : 'off'}
+						placeholder={info.name.suggest || 'name'}
 						spellCheck={false}
 						autoCapitalize="off"
 						autoCorrect="off"
-						disabled={!info.name.available}
 						onChange={(e) => setName(e.target.value.toLowerCase().replace(/\.local$/, '').replace(NAME_CHARS, '').slice(0, 63))}
 						error={nameError || undefined}
-						hint={!info.name.available ? info.name.why : nameError ? undefined : name ? `Phones and computers on this network can open ${address}` : 'No name: it’s opened by this server’s address.'}
+						hint={nameError ? undefined : name ? nameHint(info.name, name, shownPort) : 'No name: it’s opened by this server’s address.'}
 					/>
 					<span className="install-name-suffix mono" aria-hidden="true">
-						.local
+						.{info.name.on ? info.name.suffix || 'lan' : info.name.mdns ? 'local' : info.name.suffix || 'lan'}
 					</span>
 				</div>
 			</div>

@@ -101,7 +101,8 @@ export function BeforeInstall({
 		if (await copyText(text)) toast('Copied')
 		else toast('Couldn’t copy here: select the command and copy it', true)
 	}
-	const addressInfo = !target || target === 'server' ? data?.address : undefined
+	// Every install can take a name; only one on this server can choose its port (address.port is null elsewhere).
+	const addressInfo = data?.address
 	const install = () => {
 		if (!choice || (addressInfo && address.blocked)) return
 		haptic(12)

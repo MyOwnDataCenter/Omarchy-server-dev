@@ -188,11 +188,14 @@ export function AppSheet({app, update, onClose, onTerminal}: Props) {
 	const webNow = app.state === 'running' ? webStatus(web.data) : null
 	if (webNow) rows.push(['Web page', <span key="web" style={{color: webNow.tone === 'bad' ? 'var(--red-text)' : webNow.tone === 'wait' ? 'var(--yellow-text)' : undefined}}>{webNow.label}</span>])
 	if (url) rows.push(['Address', <a key="addr" href={url} style={{color: 'var(--accent-text)'}}>{new URL(url).host}</a>])
-	// Its name on the home network, same page and port: http(s)://ha.local:8123.
-	if (url && app.hostname && app.hostnameState !== 'taken') {
+	// Its name on the home network: ha.lan with the name server on (no port), else ha.local on the same port.
+	if (url && app.hostname) {
 		const named = new URL(url)
-		named.hostname = `${app.hostname}.local`
-		rows.push(['On your network', <a key="name" href={named.href} style={{color: 'var(--accent-text)'}}>{named.host}</a>])
+		if (app.namesOn) {
+			named.hostname = `${app.hostname}.lan`
+			named.port = ''
+		} else named.hostname = `${app.hostname}.local`
+		if (app.namesOn || app.hostnameState !== 'taken') rows.push(['On your network', <a key="name" href={named.href} style={{color: 'var(--accent-text)'}}>{named.host}</a>])
 	}
 
 	return (
@@ -394,7 +397,7 @@ export function AppSheet({app, update, onClose, onTerminal}: Props) {
 					</Group>
 				)}
 				{owner && !app.system && <PortsGroup app={app} busy={busy} />}
-				{owner && !app.system && (!app.computerId || app.computerId === 'server') && <NameGroup app={app} busy={busy} />}
+				{owner && !app.system && <NameGroup app={app} busy={busy} />}
 				{owner && !app.system && app.state !== 'installing' && (
 					<button className="btn block" onClick={() => setMoveOpen(true)} disabled={busy}>
 						<Icon name="share" size={19} />
@@ -563,7 +566,7 @@ function NameGroup({app, busy}: {app: UserApp; busy: boolean}) {
 	useEffect(() => setDraft(null), [app.id, app.hostname])
 	const status = useQuery({
 		queryKey: ['apps.nameCheck', app.id, ''],
-		queryFn: () => query<{available: boolean; why: string}>('apps.nameCheck', {appId: app.id, name: ''}),
+		queryFn: () => query<{on?: boolean; mdns?: boolean; suffix?: string}>('apps.nameCheck', {appId: app.id, name: ''}),
 		staleTime: 60_000,
 	})
 	const value = draft ?? app.hostname ?? ''
@@ -571,25 +574,26 @@ function NameGroup({app, busy}: {app: UserApp; busy: boolean}) {
 	const save = useMutation({
 		mutationFn: () => mutate('apps.setName', {appId: app.id, name: value}),
 		onSuccess: async () => {
-			toast(value ? `${app.name} is ${value}.local on your network` : `${app.name} has no name on your network now`)
+			toast(value ? `${app.name} is ${value}.${status.data?.on ? 'lan' : status.data?.mdns ? 'local' : 'lan'} on your network` : `${app.name} has no name on your network now`)
 			setDraft(null)
 			await qc.invalidateQueries({queryKey: ['apps.list']})
 		},
 		onError: (e) => toast((e as Error).message, true),
 	})
-	const available = status.data?.available ?? true
 	if (!status.data && !app.hostname) return null
+	const on = !!status.data?.on
+	const tld = on ? 'lan' : status.data?.mdns ? 'local' : 'lan'
 	const sub = !app.hostname
-		? available
-			? 'None yet'
-			: status.data?.why
-		: app.hostnameState === 'taken'
-			? 'Another device has it'
-			: app.hostnameState === 'waiting'
-				? 'Waiting for Avahi'
-				: 'Announced'
+		? 'None yet'
+		: on
+			? `${app.hostname}.lan on every device using the name server`
+			: app.hostnameState === 'taken'
+				? 'Another device has it as .local'
+				: status.data?.mdns
+					? 'Announced as .local'
+					: 'Turn on the name server in Settings'
 	return (
-		<Group title="Name on your network" footer="This server announces the name over mDNS (Bonjour), so it works without a DNS server. Some Android browsers don’t look up .local names.">
+		<Group title="Name on your network" footer="The name opens this app wherever it runs, even after it moves. With the name server on (Settings, Names on your network), name.lan works on every device, Android included, without a port.">
 			<Row
 				icon="network"
 				label="Name"
@@ -605,10 +609,10 @@ function NameGroup({app, busy}: {app: UserApp; busy: boolean}) {
 							spellCheck={false}
 							autoCapitalize="off"
 							autoCorrect="off"
-							disabled={busy || save.isPending || (!available && !app.hostname)}
+							disabled={busy || save.isPending}
 							onChange={(e) => setDraft(e.target.value.toLowerCase().replace(/\.local$/, '').replace(/[^a-z0-9-]/g, '').slice(0, 63))}
 						/>
-						<span className="muted mono">.local</span>
+						<span className="muted mono">.{tld}</span>
 					</span>
 				}
 			/>
