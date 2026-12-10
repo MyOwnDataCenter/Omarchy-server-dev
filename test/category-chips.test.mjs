@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {test} from 'node:test'
 
-import {chipEdgeFade, chipScrollEnds, chipScrollTarget} from '../web/src/categoryChips.ts'
+import {chipEdgeFade, chipScrollEnds, chipScrollTarget} from '../web/src/categoryChipsScroll.ts'
 
 test('category arrows stay quiet when every chip fits', () => {
 	assert.deepEqual(chipScrollEnds(0, 400, 400), {back: false, more: false})
