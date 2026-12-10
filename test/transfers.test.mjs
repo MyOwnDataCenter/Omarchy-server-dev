@@ -14,10 +14,10 @@ const owner = {userId: 'owner', role: 'owner'}
 const member = {userId: 'sam', role: 'member'}
 const modeOf = async (p) => (await stat(p)).mode & 0o777
 
-async function boot(paste, stat = async () => null, now = () => 5_000) {
+async function boot(paste, stat = async () => null, now = () => 5_000, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))) {
 	const root = await mkdtemp(join(tmpdir(), 'transfers-'))
 	const toasts = createToasts({dataDir: root, now})
-	const transfers = createTransfers({dataDir: root, toasts, paste, stat, now})
+	const transfers = createTransfers({dataDir: root, toasts, paste, stat, now, sleep})
 	return {root, toasts, transfers, ctx: {auth: owner}, member: {auth: member}, now}
 }
 
@@ -100,6 +100,48 @@ test('a short drop pauses after three tries, and resume sends only what is left'
 		assert.deepEqual(calls, ['drop', 'later'])
 		assert.equal(done.items.find((item) => item.clipId === 'landed').state, 'done')
 		assert.equal(done.canResume, false)
+	} finally {
+		await rm(b.root, {recursive: true, force: true})
+	}
+})
+
+test('a computer that drops its connection keeps the transfer going', async () => {
+	let drops = 0
+	const b = await boot(async () => {
+		drops += 1
+		if (drops <= 5) throw new RpcError('BAD_GATEWAY', 'The computer went offline')
+		return {path: '/Home/photo', size: 1}
+	}, async () => null, () => 5_000, async () => {})
+	try {
+		const started = await b.transfers.procedures['transfers.start'].run(startInput([clip('photo', 'Photo')]), b.ctx)
+		const done = await until(async () => {
+			const row = (await jobsOf(b)).find((job) => job.id === started.id)
+			return row?.state === 'done' ? row : null
+		})
+		assert.equal(drops, 6)
+		assert.equal(done.items[0].error, null)
+		assert.equal(done.canResume, false)
+	} finally {
+		await rm(b.root, {recursive: true, force: true})
+	}
+})
+
+test('a computer that stays away pauses the transfer and says so', async () => {
+	let clock = 0
+	let calls = 0
+	const b = await boot(async () => {
+		calls += 1
+		throw new RpcError('BAD_GATEWAY', 'The computer went offline')
+	}, async () => null, () => clock, async () => { clock += 2 * 60_000 })
+	try {
+		const started = await b.transfers.procedures['transfers.start'].run(startInput([clip('photo', 'Photo')]), b.ctx)
+		const paused = await until(async () => {
+			const row = (await jobsOf(b)).find((job) => job.id === started.id)
+			return row?.state === 'paused' ? row : null
+		})
+		assert.equal(calls, 2)
+		assert.match(paused.items[0].error, /went offline/)
+		assert.equal(paused.canResume, true)
 	} finally {
 		await rm(b.root, {recursive: true, force: true})
 	}

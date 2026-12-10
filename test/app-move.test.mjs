@@ -99,6 +99,23 @@ test('a copy round-trips in pieces and a path outside the app is refused', async
 	}
 })
 
+test('a dropped connection retries the same piece of an app copy', async () => {
+	let reads = 0
+	const seen = []
+	await relayFile({
+		size: 10,
+		read: async (offset, length) => {
+			reads += 1
+			seen.push(offset)
+			if (reads === 1) throw new Error('The computer went offline')
+			return {data: Buffer.alloc(length, 1).toString('base64'), bytes: length}
+		},
+		write: async () => {},
+		sleep: async () => {},
+	})
+	assert.deepEqual(seen, [0, 0])
+})
+
 test('the connector keeps archive members and volume names inside the app', () => {
 	const out = execFileSync('python3', ['-c', `
 import sys
