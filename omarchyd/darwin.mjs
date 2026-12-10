@@ -1,8 +1,10 @@
 // macOS stand-ins for the parts of omarchyd that read Linux's /proc and /sys or call GNU-only tools.
 // Each function answers in the same shape as its Linux twin, so callers only choose which to call.
 // Everything here runs as the signed-in user and needs no sudo.
-import {execFile} from 'node:child_process'
+import {execFile, execFileSync} from 'node:child_process'
+import {renameSync, statSync} from 'node:fs'
 import os from 'node:os'
+import {fileURLToPath} from 'node:url'
 
 export const IS_MAC = process.platform === 'darwin'
 
@@ -130,11 +132,30 @@ export async function processSnapshotDarwin({run = sh} = {}) {
 }
 
 // ---- Terminal --------------------------------------------------------------------------------------
-// BSD `script` has no -c, -f or -e: the command and its arguments come after the file, and -F flushes.
-export function scriptArgsDarwin(setup) {
-	return ['-q', '-F', '/dev/null', '/bin/sh', '-c', setup]
+// macOS's `script` stops at once when its input isn't a terminal, and omarchyd's pipes are sockets. So
+// the Mac version runs shells through modc-pty (mac-pty.c), a small forkpty relay built here with the
+// Command Line Tools' cc (Homebrew installs them) the first time, and again when the source changes.
+const PTY_SOURCE = fileURLToPath(new URL('./mac-pty.c', import.meta.url))
+export const PTY_BINARY = fileURLToPath(new URL('./.modc-pty', import.meta.url))
+export function macPty({source = PTY_SOURCE, binary = PTY_BINARY} = {}) {
+	const built = statSafe(binary)
+	const src = statSafe(source)
+	if (built && (!src || built.mtimeMs >= src.mtimeMs)) return binary
+	execFileSync('cc', ['-O2', '-o', `${binary}.new`, source], {stdio: 'pipe', timeout: 60_000})
+	renameSync(`${binary}.new`, binary)
+	return binary
 }
-// The pty a `script` process made for its child: the child's controlling terminal (/dev/ttysNNN).
+const statSafe = (p) => {
+	try {
+		return statSync(p)
+	} catch {
+		return null
+	}
+}
+export function ptyArgsDarwin(cols, rows, setup) {
+	return [String(cols), String(rows), '/bin/sh', '-c', setup]
+}
+// The pty modc-pty made for its child: the child's controlling terminal (/dev/ttysNNN).
 export async function ptyOfDarwin(pid, {run = sh} = {}) {
 	const kids = (await run('pgrep', ['-P', String(pid)])).trim().split('\n').filter(Boolean)
 	for (const kid of kids) {

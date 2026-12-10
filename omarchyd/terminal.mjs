@@ -7,7 +7,7 @@
 // ends when you `exit` it or ask for a new one. With tmux installed, your shell also outlives
 // omarchyd itself (a restart or an update): it runs in a tmux session of its own, started outside
 // omarchyd's service, and the terminal attaches to it. Without tmux, it ends when omarchyd stops.
-import {IS_MAC, STTY_DEVICE_FLAG, ptyOfDarwin, scriptArgsDarwin} from './darwin.mjs'
+import {IS_MAC, STTY_DEVICE_FLAG, macPty, ptyArgsDarwin, ptyOfDarwin} from './darwin.mjs'
 import {execFile, spawn} from 'node:child_process'
 import {mkdir, readdir, readFile, readlink, writeFile} from 'node:fs/promises'
 import os from 'node:os'
@@ -22,7 +22,8 @@ export function openShell({cols, rows, command = null, cwd = os.homedir(), env =
 	// -ixon: Ctrl+S no longer pauses the terminal (it looked frozen until Ctrl+Q). Programs that want
 	// Ctrl+S, like nano, still get it.
 	const setup = `stty cols ${cols} rows ${rows} -ixon 2>/dev/null; exec ${inner}`
-	return spawn('script', IS_MAC ? scriptArgsDarwin(setup) : ['-q', '-f', '-e', '-c', setup, '/dev/null'], {
+	const [program, args] = IS_MAC ? [macPty(), ptyArgsDarwin(cols, rows, setup)] : ['script', ['-q', '-f', '-e', '-c', setup, '/dev/null']]
+	return spawn(program, args, {
 		cwd,
 		env: {...env, HOME: home, TERM: 'xterm-256color', COLORTERM: 'truecolor', LANG: env.LANG || 'C.UTF-8'},
 	})

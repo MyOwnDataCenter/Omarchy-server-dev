@@ -148,6 +148,12 @@ install_macos() {
 		die "The build failed. Full log: $LOG"
 	fi
 
+	# The web terminal's pty helper (omarchyd/mac-pty.c), built with the Command Line Tools' cc. omarchyd
+	# rebuilds it by itself when an update changes the source.
+	rm -f "$APP/omarchyd/.modc-pty"
+	cc -O2 -o "$APP/omarchyd/.modc-pty" "$APP/omarchyd/mac-pty.c" >>"$LOG" 2>&1 ||
+		die "Couldn't build the terminal helper (the C compiler is missing). Run: xcode-select --install, then this installer again."
+
 	# 5. The command, on your PATH if ~/.local/bin is on it (the installer says how to add it otherwise).
 	mkdir -p "$HOME/.local/bin"
 	chmod +x "$APP/bin/omarchy-server" "$APP/bin/omarchy-server-macos"

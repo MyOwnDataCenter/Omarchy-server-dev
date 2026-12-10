@@ -72,6 +72,7 @@ second install, and uninstall. GitHub's Mac runners can't run VMs, so Podman's V
 
 - `install-macos.sh`: the Mac installer (bash 3.2)
 - `bin/omarchy-server-macos`: the command (`bin/omarchy-server` hands over to it on macOS)
+- `omarchyd/mac-pty.c`: the terminal's pty helper (macOS's `script` won't run from a pipe), built with `cc`
 - `omarchyd/darwin.mjs`: macOS readings and helpers (CPU, memory, network, processes, terminal pty,
   launchd restart), used by `system.mjs`, `processes.mjs`, `terminal.mjs`, `updater.mjs`, `apps.mjs`
   and `server.mjs` behind `IS_MAC`

@@ -2,7 +2,7 @@
 // any platform: they only parse text.
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {bytesFromNetstat, cpuSampleDarwin, macInstallerPackages, macRequiredPackages, memoryFromVmStat, processesFromPs, scriptArgsDarwin, swapFromSysctl} from '../omarchyd/darwin.mjs'
+import {bytesFromNetstat, cpuSampleDarwin, macInstallerPackages, macRequiredPackages, memoryFromVmStat, processesFromPs, ptyArgsDarwin, swapFromSysctl} from '../omarchyd/darwin.mjs'
 
 const VM_STAT = `Mach Virtual Memory Statistics: (page size of 16384 bytes)
 Pages free:                               10000.
@@ -75,8 +75,33 @@ test('processes from ps: pid, parent, user, memory, CPU ticks and the full comma
 	assert.equal(list.get(777).ticks, (86400 + 2 * 3600 + 3 * 60 + 4) * 100)
 })
 
-test('BSD script: the command comes after the output file, through sh -c', () => {
-	assert.deepEqual(scriptArgsDarwin('stty cols 80 rows 24; exec zsh -l'), ['-q', '-F', '/dev/null', '/bin/sh', '-c', 'stty cols 80 rows 24; exec zsh -l'])
+test('modc-pty: size, then the setup command through sh -c', () => {
+	assert.deepEqual(ptyArgsDarwin(80, 24, 'stty cols 80 rows 24; exec zsh -l'), ['80', '24', '/bin/sh', '-c', 'stty cols 80 rows 24; exec zsh -l'])
+})
+
+test('modc-pty builds and runs a shell in a pty from plain pipes', {skip: process.platform === 'darwin' || process.platform === 'linux' ? false : 'needs cc'}, async () => {
+	const {execFileSync} = await import('node:child_process')
+	const {mkdtemp, rm} = await import('node:fs/promises')
+	const {join} = await import('node:path')
+	const os = await import('node:os')
+	const {macPty} = await import('../omarchyd/darwin.mjs')
+	const dir = await mkdtemp(join(os.tmpdir(), 'modc-pty-'))
+	try {
+		// Linux keeps forkpty in libutil; build there the same way the Mac does, plus -lutil.
+		const binary = join(dir, 'modc-pty')
+		if (process.platform === 'darwin') macPty({binary})
+		else execFileSync('cc', ['-O2', '-o', binary, new URL('../omarchyd/mac-pty.c', import.meta.url).pathname, '-lutil'])
+		const out = execFileSync(binary, ['101', '31', '/bin/sh', '-c', 'exec /bin/sh'], {input: 'stty size; echo MODC_$((6*7)); exit 3\n', encoding: 'utf8', timeout: 10_000, stdio: ['pipe', 'pipe', 'pipe']}).replace(/\r/g, '')
+		assert.fail(`expected exit 3, got output ${out}`)
+	} catch (error) {
+		if (error.code === 'ERR_ASSERTION') throw error
+		assert.equal(error.status, 3, String(error.stderr ?? error.message))
+		const out = String(error.stdout).replace(/\r/g, '')
+		assert.match(out, /31 101/)
+		assert.match(out, /MODC_42/)
+	} finally {
+		await rm(dir, {recursive: true, force: true})
+	}
 })
 
 test('the Homebrew packages come from install-macos.sh', async () => {
