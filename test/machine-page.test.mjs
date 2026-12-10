@@ -9,9 +9,9 @@ import {machineKindLabel, vmHostName} from '../web/src/machines/page/kindLabel.t
 
 const CAP_KEYS = ['files', 'apps', 'storage', 'network', 'devices', 'clips', 'snapshots', 'backups', 'vms', 'containers', 'config', 'manage', 'hardware', 'cloudinit', 'monitor', 'history']
 
-const LABELS = ['Summary', 'Files', 'Apps', 'Storage', 'Network', 'Devices', 'Clip book', 'Snapshots', 'Backups', 'Virtual machines', 'LXC containers', 'Config', 'Options', 'Hardware', 'Cloud-Init', 'Monitor', 'Task history', 'Manage']
+const LABELS = ['Summary', 'Virtual machines', 'LXC containers', 'Apps', 'Files', 'Clip book', 'Storage', 'Devices', 'Network', 'Snapshots', 'Backups', 'Config', 'Options', 'Hardware', 'Cloud-Init', 'Monitor', 'Task history', 'Manage']
 
-const IDS = ['summary', 'files', 'apps', 'storage', 'network', 'devices', 'clips', 'snapshots', 'backups', 'vms', 'containers', 'config', 'options', 'hardware', 'cloudinit', 'monitor', 'history', 'manage']
+const IDS = ['summary', 'vms', 'containers', 'apps', 'files', 'clips', 'storage', 'devices', 'network', 'snapshots', 'backups', 'config', 'options', 'hardware', 'cloudinit', 'monitor', 'history', 'manage']
 
 function caps(on) {
 	return Object.fromEntries(CAP_KEYS.map((key) => [key, on]))
@@ -67,8 +67,21 @@ test('power labels match the buttons already on the machine pages', () => {
 	}
 })
 
+test('a system tab order is the order every machine uses, and each machine keeps only its own tabs', () => {
+	const custom = ['manage', 'summary', 'clips', 'files', 'apps', 'vms', 'containers', 'storage', 'devices', 'network', 'snapshots', 'backups', 'config', 'options', 'hardware', 'cloudinit', 'monitor', 'history']
+	const shared = ['summary', 'files', 'clips', 'network', 'snapshots', 'backups', 'config', 'options', 'manage']
+	const keep = (list) => list.filter((id) => shared.includes(id))
+	const vm = featuresFor('vm', allCaps, custom)
+	const container = featuresFor('container', allCaps, custom)
+	assert.deepEqual(featuresFor('server', allCaps, custom).slice(0, 4), ['manage', 'summary', 'clips', 'files'])
+	assert.deepEqual(keep(vm), keep(container))
+	assert.deepEqual(keep(vm), keep(custom))
+	assert.equal(featuresFor('vm', allCaps).includes('vms'), false)
+	assert.equal(featuresFor('container', allCaps).includes('apps'), false)
+})
+
 test('featuresFor keeps FEATURE_ORDER and drops what that kind cannot do', () => {
-	const containerAll = ['summary', 'files', 'network', 'clips', 'snapshots', 'backups', 'config', 'options', 'manage']
+	const containerAll = ['summary', 'files', 'clips', 'network', 'snapshots', 'backups', 'config', 'options', 'manage']
 	assert.deepEqual(featuresFor('container', allCaps), containerAll)
 	assert.equal(featuresFor('container', allCaps).includes('vms'), false)
 	assert.equal(featuresFor('container', allCaps).includes('containers'), false)
@@ -167,7 +180,7 @@ test('the machine page puts feature tabs above the section and takes power label
 	assert.match(src, /export function MachinePage/)
 	assert.match(src, /FEATURES\[id\]\.label/)
 	assert.match(src, /POWER\[id\]\.label/)
-	assert.match(src, /featuresFor\(kind,\s*caps\)/)
+	assert.match(src, /featuresFor\(kind,\s*caps,\s*saved\)/)
 	assert.match(src, /powerFor\(kind,\s*powerState,\s*powerCaps \?\? caps\)/)
 	assert.match(src, /includes\(section\)/)
 	assert.match(src, /onSection\(/)

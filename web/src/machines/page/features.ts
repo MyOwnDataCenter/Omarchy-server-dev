@@ -6,7 +6,9 @@
 // Hibernate's button is `download`. Suspend's button is `power`, the same glyph as Shut down.
 // Start and Resume share `play`, matching the single button on the machine and container pages.
 
-export const FEATURE_ORDER = ['summary', 'files', 'apps', 'storage', 'network', 'devices', 'clips', 'snapshots', 'backups', 'vms', 'containers', 'config', 'options', 'hardware', 'cloudinit', 'monitor', 'history', 'manage'] as const
+// One order for every machine. A machine page shows the tabs that machine has, in this order.
+// Summary, then the machines this computer runs, then what you use on it, then the disks and the network, then how it is looked after.
+export const FEATURE_ORDER = ['summary', 'vms', 'containers', 'apps', 'files', 'clips', 'storage', 'devices', 'network', 'snapshots', 'backups', 'config', 'options', 'hardware', 'cloudinit', 'monitor', 'history', 'manage'] as const
 
 export type FeatureId = (typeof FEATURE_ORDER)[number]
 
@@ -45,16 +47,16 @@ function feature(id: FeatureId, label: string, icon: string, color: string): Fea
 
 export const FEATURES: Record<FeatureId, FeatureSpec> = {
 	summary: feature('summary', 'Summary', 'activity', 'var(--accent)'),
-	files: feature('files', 'Files', 'folder', 'var(--blue)'),
-	apps: feature('apps', 'Apps', 'store', 'var(--accent)'),
-	storage: feature('storage', 'Storage', 'disk', 'var(--teal)'),
-	network: feature('network', 'Network', 'networking', 'var(--blue)'),
-	devices: feature('devices', 'Devices', 'usb', 'var(--peach)'),
-	clips: feature('clips', 'Clip book', 'clipboard', 'var(--teal)'),
-	snapshots: feature('snapshots', 'Snapshots', 'history', 'var(--yellow)'),
-	backups: feature('backups', 'Backups', 'save', 'var(--green)'),
 	vms: feature('vms', 'Virtual machines', 'machine', 'var(--teal)'),
 	containers: feature('containers', 'LXC containers', 'category', 'var(--accent)'),
+	apps: feature('apps', 'Apps', 'store', 'var(--accent)'),
+	files: feature('files', 'Files', 'folder', 'var(--blue)'),
+	clips: feature('clips', 'Clip book', 'clipboard', 'var(--teal)'),
+	storage: feature('storage', 'Storage', 'disk', 'var(--teal)'),
+	devices: feature('devices', 'Devices', 'usb', 'var(--peach)'),
+	network: feature('network', 'Network', 'networking', 'var(--blue)'),
+	snapshots: feature('snapshots', 'Snapshots', 'history', 'var(--yellow)'),
+	backups: feature('backups', 'Backups', 'save', 'var(--green)'),
 	config: feature('config', 'Config', 'file-text', 'var(--mauve)'),
 	options: feature('options', 'Options', 'settings', 'var(--fg)'),
 	hardware: feature('hardware', 'Hardware', 'cpu', 'var(--accent)'),
@@ -78,16 +80,35 @@ export const POWER: Record<PowerActionId, PowerSpec> = {
 // A container cannot do Apps, Storage, or Devices. Devices is USB, so a server or a computer still gets it when that cap is on.
 const CONTAINER_BLOCK: ReadonlySet<FeatureId> = new Set(['apps', 'storage', 'devices'])
 
-/** Ids in FEATURE_ORDER. Summary is always on. Options is a virtual machine or a system container. Hardware, Cloud-Init, Monitor, and Task history are virtual-machine caps. Virtual machines and system containers are this server and a joined computer. */
-export function featuresFor(kind: MachineKind, caps: MachineCaps): FeatureId[] {
-	return FEATURE_ORDER.filter((id) => {
-		if (id === 'summary') return true
-		if (id === 'options') return kind === 'vm' || kind === 'container'
-		if (id === 'hardware' || id === 'cloudinit' || id === 'monitor' || id === 'history') return kind === 'vm' && caps[id]
-		if (id === 'vms' || id === 'containers') return (kind === 'server' || kind === 'computer') && caps[id]
-		if (kind === 'container' && CONTAINER_BLOCK.has(id)) return false
-		return caps[id]
-	})
+/** A full permutation of the tabs, or null when it is missing, broken, or the default. */
+export function cleanMachineTabs(value: unknown): FeatureId[] | null {
+	if (!Array.isArray(value) || value.length !== FEATURE_ORDER.length) return null
+	const ids: string[] = []
+	for (const id of value) {
+		if (typeof id !== 'string' || ids.includes(id) || !(FEATURE_ORDER as readonly string[]).includes(id)) return null
+		ids.push(id)
+	}
+	const order = ids as FeatureId[]
+	return order.every((id, i) => id === FEATURE_ORDER[i]) ? null : order
+}
+
+/** The order to draw. A missing or broken value uses the default. */
+export function tabOrder(saved: readonly string[] | null | undefined): FeatureId[] {
+	return cleanMachineTabs(saved) ?? [...FEATURE_ORDER]
+}
+
+function shows(kind: MachineKind, caps: MachineCaps, id: FeatureId): boolean {
+	if (id === 'summary') return true
+	if (id === 'options') return kind === 'vm' || kind === 'container'
+	if (id === 'hardware' || id === 'cloudinit' || id === 'monitor' || id === 'history') return kind === 'vm' && caps[id]
+	if (id === 'vms' || id === 'containers') return (kind === 'server' || kind === 'computer') && caps[id]
+	if (kind === 'container' && CONTAINER_BLOCK.has(id)) return false
+	return caps[id]
+}
+
+/** Ids in the system order. Summary is always on. Options is a virtual machine or a system container. Hardware, Cloud-Init, Monitor, and Task history are virtual-machine caps. Virtual machines and system containers are this server and a joined computer. */
+export function featuresFor(kind: MachineKind, caps: MachineCaps, order?: readonly string[] | null): FeatureId[] {
+	return tabOrder(order).filter((id) => shows(kind, caps, id))
 }
 
 /** Power buttons for this kind and state. Busy is empty. Hibernate is only a virtual machine. Manage gates a joined computer. */

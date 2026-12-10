@@ -3,6 +3,7 @@
 // Order is header, the terminal row, install connector, gauges, power, up time and address, the tab strip, then the section.
 import {useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode} from 'react'
 
+import {useMachineTabs} from '../../data'
 import {hasIcon, Icon} from '../../icons'
 import {rovingKeyDown, rovingTabIndex, TAB_SELECTOR} from '../../roving'
 import {haptic} from '../../ui'
@@ -57,7 +58,8 @@ export type MachinePageProps = {
 
 /** Shared machine page. A missing `desktop` prop leaves the Desktop button out. A container passes nothing. */
 export function MachinePage({kind, name, hostName, status, caps, powerState, section, onSection, onPower, powerCaps, terminal, desktop, pin, install, stats, facts, onBack, backLabel, children}: MachinePageProps) {
-	const tabs = featuresFor(kind, caps)
+	const saved = useMachineTabs().data?.order
+	const tabs = featuresFor(kind, caps, saved)
 	const selected = tabs.includes(section) ? section : (tabs[0] ?? 'summary')
 	const power = powerFor(kind, powerState, powerCaps ?? caps)
 	const tabRefs = useRef(new Map<string, HTMLButtonElement>())
