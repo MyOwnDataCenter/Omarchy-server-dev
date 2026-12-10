@@ -20,7 +20,7 @@ function order(src, labels) {
 
 test('Settings groups run You, Appearance, Assistant, Sign-in, Connection, Software update', () => {
 	const main = settings.slice(settings.indexOf('<h1 className="title"'), settings.indexOf('NameSheet'))
-	order(main, ['title="You"', 'title="Appearance"', 'title="Assistant"', 'title="Sign-in"', 'title="Connection"', 'title="Software update"'])
+	order(main, ['title="You"', 'title="Appearance"', 'title="Assistant"', 'title="Sign-in"', 'title="Connection"', '<MachineTabOrder />', 'title="Software update"'])
 	assert.match(main, /label="Name"/)
 	assert.match(main, /label="Password"/)
 	assert.match(main, /label="Two-factor authentication"/)
