@@ -818,7 +818,7 @@ export function createTunnel({
 			log('[connect] the connector turned on by itself after pairing')
 			return s
 		} catch (e) {
-			log(`[connect] the connector couldn’t turn on by itself (${String(e?.message ?? e).slice(0, 120)}); turn it on in Settings → MODC Cloud Connect`)
+			log(`[connect] the connector couldn’t turn on by itself (${String(e?.message ?? e).slice(0, 120)}); turn it on in System → MODC Cloud Connect`)
 			return null
 		}
 	}

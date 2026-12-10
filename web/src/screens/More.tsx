@@ -3,6 +3,10 @@ import {serverPower} from '../power'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 
 import {diskAll, logout, query, type Wallpaper} from '../api'
+import {openSettingsPage} from '../desktop/settingsPage'
+import {PollPaceControl} from '../PollPaceControl'
+import {connectSummary, useConnectStatus} from './Connect'
+import {useSave} from './formSheet'
 import {resetAssistantTurn} from '../assistantTurn'
 import {resetDeskConfig} from '../desktop/config'
 import {queryClearsOnSignOut} from '../signOutQueries'
@@ -18,7 +22,7 @@ import {OptionsSection} from '../machines/page/OptionsSection'
 import {applyPrefsUpdate, prefsAfterPhotoUpload} from '../photoPrefs'
 import {RADIO_SELECTOR, rovingKeyDown, rovingTabIndex} from '../roving'
 import {ThemeChooser} from '../ThemeChooser'
-import {ACCENTS, Card, KV, Row, VersionTag, bytes, customBackgroundUrl, duration, haptic, preparePhoto, useConfirm, useToast, type Prefs, type ThemeId} from '../ui'
+import {ACCENTS, Card, Group, KV, Row, VersionTag, bytes, customBackgroundUrl, duration, haptic, preparePhoto, useConfirm, useToast, type Prefs, type ThemeId} from '../ui'
 import {FactoryReset} from './machineHost'
 
 export function Appearance({prefs, setPrefs, wallpaper, onTheme}: {prefs: Prefs; setPrefs: (p: Prefs) => void; wallpaper?: Wallpaper | null; onTheme?: (id: ThemeId) => void}) {
@@ -105,12 +109,22 @@ export function More({prefs, setPrefs, onSignedOut, onOpen}: {prefs: Prefs; setP
 	const qc = useQueryClient()
 	const owner = isOwner(user.data)
 	const admin = useMachineAdmin(SERVER_FLEET_ID)
-	const update = useQuery({
-		queryKey: ['system.checkUpdate'],
-		queryFn: () => query<{available: boolean; name: string; version: string}>('system.checkUpdate'),
-		staleTime: 30 * 60_000,
+	const save = useSave()
+	const prealpha = useQuery({
+		queryKey: ['connect.prealpha'],
+		queryFn: () => query<{on: boolean; locked: boolean}>('connect.prealpha'),
+		enabled: owner,
 		retry: false,
 	})
+	const connectShown = owner && prealpha.data?.on === true
+	const connect = useConnectStatus(connectShown)
+	const bootStart = useQuery({
+		queryKey: ['system.bootStart'],
+		queryFn: () => query<{startsAtBoot: boolean | null; diskLock?: {encrypted: boolean; unlocksItself: boolean} | null}>('system.bootStart'),
+		enabled: owner,
+		retry: false,
+	})
+	const diskWaits = !!bootStart.data?.diskLock?.encrypted && !bootStart.data.diskLock.unlocksItself
 
 	const power = async (kind: 'restart' | 'shutdown') => {
 		await serverPower(kind, confirm, toast)
@@ -140,60 +154,103 @@ export function More({prefs, setPrefs, onSignedOut, onOpen}: {prefs: Prefs; setP
 				<p className="subtitle">{boot.server?.device ?? 'server'}</p>
 			</div>
 			<section>
-				<div className="facts">
-					<span className="fact">
-						<Icon name="clock" size={15} />
-						Up {duration(uptime.data)}
-					</span>
-					<span className="fact">
-						<Icon name="cpu" size={15} />
-						Processor {cpu.data ? `${Math.round(cpu.data.totalUsed)}%` : '–'}
-					</span>
-					<span className="fact">
-						<Icon name="memory" size={15} />
-						Memory {mem.data ? `${bytes(mem.data.totalUsed, 1, 1024)} of ${bytes(mem.data.size, 0, 1024)}` : '–'}
-					</span>
-					<span className="fact">
-						<Icon name="disk" size={15} />
-						Disk {space ? `${bytes(space.used, 1)} of ${bytes(diskTotal, 0)}` : '–'}
-					</span>
-					{temp.data?.temperature != null && (
-						<span className="fact">
-							<Icon name="thermo" size={15} />
-							{formatTemp(temp.data.temperature, tempUnit)}
-						</span>
-					)}
-				</div>
 				<div className="section-head">
-					<h2>Your server</h2>
+					<h2>This server</h2>
 				</div>
 				<KV
 					rows={[
 						['Device', boot.server?.device ?? '–'],
 						['Address', entrypointHost(boot.server) || boot.server?.host || '–'],
 						['MODC', <VersionTag version={boot.server?.version} info={boot.server} />],
-						['Software update', update.data ? (update.data.available ? `${update.data.name} available` : 'Up to date') : '–'],
-						['Signed in as', `${user.data?.name ?? '–'}${user.data?.role ? ` (${user.data.role})` : ''}`],
+						['Up time', duration(uptime.data)],
 					]}
 				/>
-				<OptionsSection place={admin.place} linkSpeed={admin.linkSpeed} />
-				<div className="section-head" style={{marginTop: 18}}>
-					<h2>This device</h2>
+				<div className="section-head">
+					<h2>How it’s doing</h2>
 				</div>
-				<div className="glass group" style={{'--inset': '62px'} as CSSProperties}>
+				<Card>
+					<div className="facts" style={{marginTop: 0}}>
+						<span className="fact">
+							<Icon name="cpu" size={15} />
+							Processor {cpu.data ? `${Math.round(cpu.data.totalUsed)}%` : '–'}
+						</span>
+						<span className="fact">
+							<Icon name="memory" size={15} />
+							Memory {mem.data ? `${bytes(mem.data.totalUsed, 1, 1024)} of ${bytes(mem.data.size, 0, 1024)}` : '–'}
+						</span>
+						<span className="fact">
+							<Icon name="disk" size={15} />
+							Disk {space ? `${bytes(space.used, 1)} of ${bytes(diskTotal, 0)}` : '–'}
+						</span>
+						{temp.data?.temperature != null && (
+							<span className="fact">
+								<Icon name="thermo" size={15} />
+								{formatTemp(temp.data.temperature, tempUnit)}
+							</span>
+						)}
+					</div>
+				</Card>
+				{owner && (
+					<>
+						<div className="section-head">
+							<h2>Place and link</h2>
+						</div>
+						<OptionsSection place={admin.place} linkSpeed={admin.linkSpeed} />
+						<PollPaceControl kind="system" />
+						<Group title="This server’s work">
+							<Row icon="link" color="var(--accent)" label="MODC Cloud Connect" sub="Reach this server from anywhere, at your own address" value={connectShown ? connectSummary(connect.data) : 'Set up'} onClick={() => openSettingsPage('connect')} />
+							<Row icon="move" color="var(--orange, #f59e0b)" label="Move from Unraid" onClick={() => openSettingsPage('unraid')} />
+							{diskWaits && (
+								<div className="row static update-error" role="alert">
+									<span className="row-ico" style={{'--c': 'var(--orange, var(--peach))'} as CSSProperties}>
+										<Icon name="key" size={19} />
+									</span>
+									<span className="main">
+										<b style={{fontWeight: 600}}>Waits for the disk password after a restart</b>
+										<span>
+											This computer’s disk is encrypted. After a restart or power cut it stops at the disk password screen, before this server or remote access can start, so someone has to type it at the computer. To have it start by itself, set the disk to unlock with the computer’s TPM chip (it then unlocks only on this computer, as long as its startup isn’t changed).
+										</span>
+									</span>
+								</div>
+							)}
+							{bootStart.data?.startsAtBoot === false ? (
+								<div className="row static update-error" role="alert">
+									<span className="row-ico" style={{'--c': 'var(--orange, var(--peach))'} as CSSProperties}>
+										<Icon name="power" size={19} />
+									</span>
+									<span className="main">
+										<b style={{fontWeight: 600}}>Doesn’t start after a restart</b>
+										<span>After a restart or power cut, this server stays off until someone signs in on it. Turn this on for a server with no screen.</span>
+									</span>
+									<button
+										className="btn small"
+										disabled={save.isPending}
+										onClick={() => save.mutate({path: 'system.enableBootStart', done: 'This server now starts after a restart', refresh: ['system.bootStart']})}
+									>
+										Turn on
+									</button>
+								</div>
+							) : bootStart.data?.startsAtBoot === true ? (
+								<Row icon="power" color="var(--green)" label="Starts after a restart" value="On" />
+							) : null}
+						</Group>
+					</>
+				)}
+				<Group title="Open">
 					<Row icon="clipboard" color="var(--teal)" label="Clip book" onClick={() => onOpen('clips')} />
 					{owner && <Row icon="terminals" color="var(--green)" label="Orchestrator" onClick={() => onOpen('terminals')} />}
 					<Row icon="settings" color="#8e8e93" label="Settings" onClick={() => onOpen('settings')} />
+				</Group>
+				<Group title="This device">
 					<Row icon="open" color="var(--blue)" label="Open this server" href={boot.server?.url} />
 					<Row icon="signout" color="#8e8e93" label="Sign out of this device" onClick={signOut} />
-				</div>
-				<div className="section-head" style={{marginTop: 18}}>
-					<h2>Server power</h2>
-				</div>
-				<div className="glass group" style={{'--inset': '62px'} as CSSProperties}>
+				</Group>
+				<Group title="Power">
 					<Row icon="restart" color="var(--peach)" label="Restart server" onClick={() => power('restart')} />
 					<Row icon="power" color="var(--red)" label="Shut down server" onClick={() => power('shutdown')} />
-					{owner && (
+				</Group>
+				{owner && (
+					<Group title="Factory reset">
 						<FactoryReset
 							onDone={async () => {
 								// The reset already ended the session. Logout may answer 401; still leave the signed-in page.
@@ -204,8 +261,8 @@ export function More({prefs, setPrefs, onSignedOut, onOpen}: {prefs: Prefs; setP
 								onSignedOut()
 							}}
 						/>
-					)}
-				</div>
+					</Group>
+				)}
 			</section>
 		</div>
 	)

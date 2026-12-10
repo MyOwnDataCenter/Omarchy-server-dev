@@ -1,4 +1,4 @@
-// Settings › MODC Connect: link this server to the owner's myowndatacenter.com account.
+// System › MODC Cloud Connect: link this server to the owner's myowndatacenter.com account.
 // omarchyd does the talking (omarchyd/connect.mjs). This page only ever sees the code, the countdown,
 // the website link and the status: never the polling secret or the device key, and it stores nothing.
 import {useEffect, useMemo, useState} from 'react'
@@ -348,6 +348,46 @@ export function useConnectStatus(enabled = true) {
 	})
 }
 
+function PrealphaSwitch() {
+	const qc = useQueryClient()
+	const toast = useToast()
+	const prealpha = useQuery({
+		queryKey: ['connect.prealpha'],
+		queryFn: () => query<{on: boolean; locked: boolean}>('connect.prealpha'),
+		retry: false,
+	})
+	const save = useMutation({
+		mutationFn: (on: boolean) => mutate('connect.setPrealpha', {on}),
+		onSuccess: (_data, on) => {
+			toast(on ? 'Cloud Connect is on' : 'Cloud Connect is off')
+			qc.invalidateQueries({queryKey: ['connect.prealpha']})
+			qc.invalidateQueries({queryKey: ['connect.status']})
+		},
+		onError: (e: Error) => toast(e.message, true),
+	})
+	const locked = !!prealpha.data?.locked
+	return (
+		<Group
+			title="Pre-release"
+			footer={locked ? 'On while this server is paired. Disconnect this server on this page to turn it off.' : 'An early test. Set up turns this on. It can change or break.'}
+		>
+			<Row
+				icon="link"
+				color="var(--accent)"
+				label="Pre-release Cloud Connect"
+				trailing={
+					<Switch
+						on={!!prealpha.data?.on}
+						disabled={!prealpha.data || locked || save.isPending}
+						label="Pre-release Cloud Connect"
+						onChange={(v) => save.mutate(v)}
+					/>
+				}
+			/>
+		</Group>
+	)
+}
+
 export function ConnectPage({onBack}: {onBack: () => void}) {
 	const qc = useQueryClient()
 	const toast = useToast()
@@ -433,6 +473,7 @@ export function ConnectPage({onBack}: {onBack: () => void}) {
 				Link this server to your myowndatacenter.com account so it shows up in My Data Centers. It checks in about once a minute. It doesn’t open this server to the internet, and sign-in here and
 				everything else keep working without it, offline too.
 			</p>
+			<PrealphaSwitch />
 
 			{status.isError && (
 				<div className="glass connect-card" role="alert">

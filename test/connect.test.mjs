@@ -405,7 +405,7 @@ test('through omarchyd: owner only, never a secret in an answer, and the server 
 		assert.equal((await call('mutation', 'connect.setPrealpha', {on: true}, member)).status, 403)
 		const notYet = await call('mutation', 'connect.pair', {name: 'Home server'}, owner)
 		assert.notEqual(notYet.status, 200)
-		assert.match(notYet.text, /Set up in Settings → MODC Cloud Connect/)
+		assert.match(notYet.text, /Set up in System → MODC Cloud Connect/)
 		assert.equal(site.calls.length, 0)
 		assert.equal((await call('mutation', 'connect.setPrealpha', {on: true}, owner)).status, 200)
 		const paired = await call('mutation', 'connect.pair', {name: 'Home server'}, owner)
@@ -472,7 +472,7 @@ test('pre-release Cloud Connect: off by default, remembered across restarts, and
 	}
 })
 
-test('Set up (Settings → MODC Cloud Connect): one press turns Cloud Connect on and gets a code with a link to the website', async () => {
+test('Set up (System → MODC Cloud Connect): one press turns Cloud Connect on and gets a code with a link to the website', async () => {
 	const t = await setup()
 	try {
 		const off = t.make({prealpha: false})
