@@ -4,6 +4,21 @@ export type Release = {version: string; date: string; title: string; added?: str
 
 export const CHANGELOG: Release[] = [
 	{
+		version: '0.9.148',
+		date: '2026-12-09',
+		title: 'See what’s running',
+		added: [
+			'What’s running, under a computer’s gauges, lists the programs using its memory and CPU. Close one of yours, or force it if it won’t close.',
+			'Choose how often this server checks its machines: Normal, Low or Ultra low.',
+			'A new server’s firewall lets in your home network and Tailscale only.',
+			'Home, Apps and the app sheet load faster the first time.',
+		],
+		fixed: [
+			'One app that never answers no longer holds up every Assistant reply.',
+			'The Windows connector no longer flashes a console while it reads the graphics card.',
+		],
+	},
+	{
 		version: '0.9.147',
 		date: '2026-12-09',
 		title: 'The phone desktop stays sharp',

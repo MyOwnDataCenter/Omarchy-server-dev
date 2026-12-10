@@ -29,7 +29,7 @@ import {createRemoteGate} from './remote-gate.mjs'
 import {createQuickTransfer, cleanUploadName, transferPlace, PORTAL_JS, portalHtml} from './quick-transfer.mjs'
 import {allowUploadBody} from '../omarchyd/upload-body.mjs'
 
-export const VERSION = '0.9.147'
+export const VERSION = '0.9.148'
 
 /** Close codes the browser may see. 1011 carries why a console was refused. */
 export function relayCloseCode(code) {
@@ -109,6 +109,8 @@ export const ALLOWED = {
 	'home.linkSpeeds': 'query',
 	'home.setLinkSpeed': 'mutation',
 	'system.posture': 'query',
+	'system.pollPace': 'query',
+	'system.setPollPace': 'mutation',
 	'system.bootStart': 'query',
 	'system.enableBootStart': 'mutation',
 	'system.cpuUsage': 'query',
@@ -452,6 +454,10 @@ export const ALLOWED = {
 	'apps.setOidc': 'mutation',
 	// Settings: advanced (omarchyd itself re-checks the password for factory reset)
 	'system.logs': 'query',
+	'system.processes': 'query',
+	'system.endProcesses': 'mutation',
+	'swarm.processes': 'query',
+	'swarm.endProcesses': 'mutation',
 	'system.services.list': 'query',
 	'system.services.logs': 'query',
 	'system.services.control': 'mutation',
