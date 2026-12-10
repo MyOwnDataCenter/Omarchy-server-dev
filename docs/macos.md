@@ -26,7 +26,9 @@ curl -fsSL https://raw.githubusercontent.com/MyOwnDataCenter/omarchy-server-dev/
 Then open `http://<mac-ip>:7780` (or `http://localhost:7780` on the Mac). Run the same command again to
 update, or use Settings → Software update.
 
-Requirements: macOS 13 or newer, Apple silicon or Intel.
+Requirements: macOS 13 or newer, Apple silicon or Intel. On an Intel Mac, Homebrew has no Podman build:
+everything else installs, and apps need Podman from [podman.io](https://podman.io) (its macOS installer,
+`/opt/podman`); run the installer again after installing it.
 
 ## The command
 

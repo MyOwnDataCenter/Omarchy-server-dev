@@ -16,7 +16,7 @@ import {join} from 'node:path'
 
 import {RpcError} from './rpc.mjs'
 import {stoppedMessage} from './exec-error.mjs'
-import {IS_MAC, macInstallerPackages, restartServicesDarwin} from './darwin.mjs'
+import {IS_MAC, macRequiredPackages, restartServicesDarwin} from './darwin.mjs'
 
 // This copy is the macOS development line (MyOwnDataCenter/omarchy-server-dev), kept apart from the
 // production server repository: installs and updates come from here unless an origin says otherwise.
@@ -259,7 +259,7 @@ export function createUpdater({
 		try {
 			const missing = []
 			if (IS_MAC) {
-				for (const p of macInstallerPackages(await get('install-macos.sh'))) if (!(await brewHas(run, p))) missing.push(p)
+				for (const p of macRequiredPackages(await get('install-macos.sh'))) if (!(await brewHas(run, p))) missing.push(p)
 			} else for (const p of installerPackages(await get('install.sh'))) if (!(await run('pacman', ['-Q', p], {timeout: 10_000}).then(() => true, () => false))) missing.push(p)
 			if (missing.length) reasons.push(`it needs new packages (${missing.join(', ')})`)
 		} catch {}
@@ -434,7 +434,7 @@ export function createUpdater({
 			const missing = []
 			if (IS_MAC) {
 				const macScript = await readFile(join(appDir, 'install-macos.sh'), 'utf8').catch(() => '')
-				for (const p of macInstallerPackages(macScript)) if (!(await brewHas(run, p))) missing.push(p)
+				for (const p of macRequiredPackages(macScript)) if (!(await brewHas(run, p))) missing.push(p)
 			} else for (const p of installerPackages(script)) if (!(await run('pacman', ['-Q', p], {timeout: 10_000}).then(() => true, () => false))) missing.push(p)
 			if (missing.length) reasons.push(`New system packages are needed: ${missing.join(', ')}.`)
 		}

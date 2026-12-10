@@ -2,7 +2,7 @@
 // any platform: they only parse text.
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {bytesFromNetstat, cpuSampleDarwin, macInstallerPackages, memoryFromVmStat, processesFromPs, scriptArgsDarwin, swapFromSysctl} from '../omarchyd/darwin.mjs'
+import {bytesFromNetstat, cpuSampleDarwin, macInstallerPackages, macRequiredPackages, memoryFromVmStat, processesFromPs, scriptArgsDarwin, swapFromSysctl} from '../omarchyd/darwin.mjs'
 
 const VM_STAT = `Mach Virtual Memory Statistics: (page size of 16384 bytes)
 Pages free:                               10000.
@@ -85,4 +85,6 @@ test('the Homebrew packages come from install-macos.sh', async () => {
 	const pkgs = macInstallerPackages(script)
 	for (const p of ['node', 'git', 'podman', 'docker-compose', 'tmux', 'openssl@3']) assert.ok(pkgs.includes(p), p)
 	assert.deepEqual(macInstallerPackages('nothing here'), [])
+	// Podman and Compose are for apps only (Intel Macs install Podman from podman.io): no installer prompt for them.
+	assert.deepEqual(macRequiredPackages(script).sort(), ['git', 'node', 'openssl@3', 'tmux'])
 })

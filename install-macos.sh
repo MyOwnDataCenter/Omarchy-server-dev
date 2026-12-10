@@ -55,24 +55,39 @@ install_macos() {
 	eval "$("$brew" shellenv)"
 	prefix=$("$brew" --prefix)
 
-	# 2. Packages: only the missing ones (brew install also updates Homebrew's own list first).
+	# 2. Packages: only the missing ones. Podman (and Compose with it) is only for apps, so it doesn't stop
+	#    the install: Homebrew has no Podman build for Intel Macs, where Podman's own macOS installer
+	#    (/opt/podman, from podman.io) works instead.
 	missing=""
+	apps_missing=""
 	for formula in $MAC_PACKAGES; do
-		"$brew" list --formula --versions "$formula" >/dev/null 2>&1 || missing="$missing $formula"
+		"$brew" list --formula --versions "$formula" >/dev/null 2>&1 && continue
+		case "$formula" in
+			podman) [ -x /opt/podman/bin/podman ] || apps_missing="$apps_missing $formula" ;;
+			docker-compose) apps_missing="$apps_missing $formula" ;;
+			*) missing="$missing $formula" ;;
+		esac
 	done
 	if [ -n "$missing" ]; then
 		say "Installing${missing} with Homebrew"
 		# shellcheck disable=SC2086 # one word per formula
 		HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1 "$brew" install $missing || die "Homebrew couldn't install${missing}. See the lines above, then run this installer again."
 	fi
+	local apps_note=""
+	for formula in $apps_missing; do
+		say "Installing $formula with Homebrew (for apps)"
+		HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1 "$brew" install "$formula" ||
+			apps_note="$apps_note $formula"
+	done
 	node_bin="$prefix/bin/node"
 	[ -x "$node_bin" ] || node_bin=$(command -v node || true)
 	[ -n "$node_bin" ] || die "Node.js didn't install. Run: brew install node"
 	"$node_bin" -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 20 ? 0 : 1)' || die "Node.js 20 or newer is required. Run: brew upgrade node"
 	podman_bin="$prefix/bin/podman"
+	[ -x "$podman_bin" ] || podman_bin=/opt/podman/bin/podman
 
 	# What the agents see: Homebrew first (OpenSSL 3 before macOS's LibreSSL, for the certificates), then the system.
-	path_env="$prefix/opt/openssl@3/bin:$prefix/bin:$prefix/sbin:$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+	path_env="$prefix/opt/openssl@3/bin:$prefix/bin:$prefix/sbin:/opt/podman/bin:$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 	shell_env=$(dscl . -read "/Users/$(id -un)" UserShell 2>/dev/null | awk '{print $2}')
 	[ -n "$shell_env" ] || shell_env=/bin/zsh
 
@@ -80,7 +95,9 @@ install_macos() {
 	#    MODC_SKIP_PODMAN_MACHINE=1 skips this (CI runners can't run VMs). A failure here leaves the
 	#    rest working; the App Store says Podman isn't ready until the machine runs.
 	socket=""
-	if [ "${MODC_SKIP_PODMAN_MACHINE:-0}" != 1 ]; then
+	if [ ! -x "$podman_bin" ]; then
+		say "Podman isn't installed, so apps can't run yet. Install it from https://podman.io (macOS installer), then run this installer again."
+	elif [ "${MODC_SKIP_PODMAN_MACHINE:-0}" != 1 ]; then
 		if [ -z "$("$podman_bin" machine list --format '{{.Name}}' 2>/dev/null)" ]; then
 			say "Creating Podman's Linux VM for apps (downloads about 1 GB the first time)"
 			"$podman_bin" machine init || say "Podman's VM couldn't be created. Apps won't run until it is: podman machine init && podman machine start"
@@ -203,7 +220,7 @@ install_macos() {
 	[ -z "$APP_STORE" ] || backend_env="$backend_env$(env_xml OMARCHY_SERVER_APP_STORE "$APP_STORE")"
 	write_agent "$LABEL_BACKEND" omarchyd true "$backend_env" "$node_bin" "$APP/omarchyd/cli.mjs" serve --port 2021 --web-port "$PORT" --data "$BASE/omarchyd"
 	write_agent "$LABEL_WEB" web true "$common" "$node_bin" "$APP/server/cli.mjs" --port "$PORT" --data "$BASE/web" --backend http://127.0.0.1:2021
-	if [ "${MODC_SKIP_PODMAN_MACHINE:-0}" != 1 ]; then
+	if [ -x "$podman_bin" ] && [ "${MODC_SKIP_PODMAN_MACHINE:-0}" != 1 ]; then
 		# Starts Podman's VM at sign-in and exits (an already running VM is left alone).
 		write_agent "$LABEL_PODMAN" podman false "$common" /bin/sh -c "\"$podman_bin\" machine inspect --format '{{.State}}' 2>/dev/null | grep -qi running || \"$podman_bin\" machine start"
 	fi
@@ -241,7 +258,7 @@ install_macos() {
 		load_agent "$LABEL_BACKEND"
 		load_agent "$LABEL_WEB"
 	fi
-	if [ "${MODC_SKIP_PODMAN_MACHINE:-0}" != 1 ]; then
+	if [ -f "$AGENTS/$LABEL_PODMAN.plist" ]; then
 		launchctl bootout "$domain/$LABEL_PODMAN" >/dev/null 2>&1 || true
 		launchctl bootstrap "$domain" "$AGENTS/$LABEL_PODMAN.plist" >/dev/null 2>&1 || true
 	fi
@@ -285,7 +302,10 @@ install_macos() {
 	say "My Own Data Center is running."
 	printf '    http://localhost:%s\n' "$PORT"
 	for ip in $ips; do printf '    http://%s:%s\n' "$ip" "$PORT"; done
-	if [ -z "$socket" ] && [ "${MODC_SKIP_PODMAN_MACHINE:-0}" != 1 ]; then
+	if [ -n "$apps_note" ]; then
+		printf '\n    Homebrew couldn'"'"'t install%s (Intel Macs have no Homebrew build of Podman).\n' "$apps_note"
+		printf '    Apps need Podman: install it from https://podman.io (macOS installer), then run this installer again.\n'
+	elif [ -z "$socket" ] && [ -x "$podman_bin" ] && [ "${MODC_SKIP_PODMAN_MACHINE:-0}" != 1 ]; then
 		printf '\n    Apps need Podman'"'"'s VM: run "podman machine init && podman machine start", then this installer again.\n'
 	fi
 	case ":$PATH:" in
