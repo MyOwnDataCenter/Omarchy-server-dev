@@ -296,6 +296,9 @@ export type UserApp = {
 	error?: string
 	/** Runs on the server itself (Tailscale), not in a container: no container terminal. */
 	system?: boolean
+	/** Its name on the home network (ha for ha.local), and whether it's being announced. */
+	hostname?: string
+	hostnameState?: 'starting' | 'on' | 'taken' | 'waiting' | 'off'
 	/** Which machine this install is on. Absent or "server" is this server. */
 	computerId?: string
 	computerName?: string
@@ -448,6 +451,8 @@ export type InstallReview = {
 	folderChecks?: {appId: string; id: string; path: string; ok: boolean}[]
 	home?: string
 	oidc?: {supported: boolean; mode: 'auto' | 'assisted'; note?: string; issuerUrl: string; defaultOn: boolean}
+	/** This server only: its web page's port, and a name on the home network (ha.local). */
+	address?: {port: number | null; portMovable: boolean; name: {available: boolean; why: string; suggest: string}}
 }
 
 export type OsImage = {

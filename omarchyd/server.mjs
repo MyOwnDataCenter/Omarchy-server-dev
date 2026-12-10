@@ -799,6 +799,8 @@ export async function startOmarchyd({port = 2021, host = '127.0.0.1', dataDir, t
 						? [name, {kind: p.kind, run: (input, {auth}) => (ownerOnly(auth, 'change an app’s ports'), p.run(input))}]
 					: name === 'apps.setExpose'
 						? [name, {kind: p.kind, run: (input, {auth}) => (ownerOnly(auth, 'change who can reach an app'), p.run(input))}]
+					: name === 'apps.setName'
+						? [name, {kind: p.kind, run: (input, {auth}) => (ownerOnly(auth, 'change an app’s name on the network'), p.run(input))}]
 					: name === 'apps.oidcStatus' || name === 'apps.setOidc'
 						? [name, {kind: p.kind, run: (input, {auth}) => (ownerOnly(auth, 'manage single sign-on'), p.run(input))}]
 						: name === 'apps.install'

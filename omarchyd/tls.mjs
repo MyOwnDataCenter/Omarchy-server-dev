@@ -131,8 +131,23 @@ async function readJson(file) {
 }
 
 // Make (or renew) the authority and this server's certificate. Returns PEM strings.
+// Names given to apps on the home network (ha.local), kept beside the certificate so both processes
+// that serve https put them in it. Only single .local names: anything else in the file is ignored.
+export const APP_NAMES_FILE = 'app-names.json'
+async function withAppNames(dir, names) {
+	const raw = await readFile(join(dir, APP_NAMES_FILE), 'utf8').catch(() => '')
+	let list = []
+	try {
+		list = JSON.parse(raw || '[]')
+	} catch {}
+	const extra = (Array.isArray(list) ? list : []).filter((n) => typeof n === 'string' && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.local$/.test(n))
+	if (!extra.length) return names
+	return {...names, dns: [...new Set([...names.dns, ...extra])].sort()}
+}
+
 export async function ensureTls({dir = defaultTlsDir(), names = serverNames()} = {}) {
 	await mkdir(dir, {recursive: true, mode: 0o700})
+	names = await withAppNames(dir, names)
 	const read = async () => {
 		const [key, cert, ca, info, authority] = await Promise.all([
 			readOptional(join(dir, 'server.key')),
