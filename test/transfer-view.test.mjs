@@ -63,6 +63,16 @@ test('a later drop starts its own wait after the computer has already come back'
 	assert.equal(again.item.linkSince, 1_000 + 3 * 60_000)
 })
 
+test('a short error during an outage keeps the same two minutes', () => {
+	const dropped = afterFailure(item(), 'link', 'The computer went offline', 3, 1_000)
+	const blip = afterFailure(dropped.item, 'transient', 'Couldn’t transfer that file', 3, 1_000 + 30_000)
+	assert.equal(blip.pause, false)
+	assert.equal(blip.item.linkSince, 1_000)
+	const still = afterFailure(blip.item, 'link', 'The computer went offline', 3, 1_000 + 2 * 60_000)
+	assert.equal(still.pause, true)
+	assert.equal(still.item.linkSince, 1_000)
+})
+
 test('a short drop is tried again, and the third failure pauses the transfer', () => {
 	assert.equal(TRANSIENT_TRIES, 3)
 	const first = afterFailure(item({tries: 0}), 'transient', 'offline')

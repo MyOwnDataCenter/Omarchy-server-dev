@@ -25,7 +25,7 @@ export function isLinkDrop(message) {
 export function afterFailure(item, reason, error, max = TRANSIENT_TRIES, at = 0) {
 	const tries = item.tries + 1
 	// Filling the disk again will not make room. Stop on the first try; resume still works later.
-	// Any failure that is not this drop forgets when the link last went away. A later drop starts its own two minutes.
+	// A full disk, or a file that is gone, changed, or refused, means the computer answered, so that clock ends. A short error does not.
 	if (reason === 'space') return {item: {...item, state: 'failed', reason, tries, error, linkSince: null}, pause: true, wait: 0}
 	// The socket dropped. The computer is usually back on the next try. Do not spend the short-drop budget, and do not show a failure while the transfer is still going.
 	if (reason === 'link') {
@@ -33,8 +33,9 @@ export function afterFailure(item, reason, error, max = TRANSIENT_TRIES, at = 0)
 		if (at - since < LINK_WAIT_MS) return {item: {...item, state: 'waiting', reason, tries: item.tries, error: null, linkSince: since}, pause: false, wait: LINK_RETRY_MS}
 		return {item: {...item, state: 'failed', reason, tries: item.tries, error, linkSince: since}, pause: true, wait: 0}
 	}
-	if (reason === 'transient' && tries < max) return {item: {...item, state: 'waiting', reason, tries, error, linkSince: null}, pause: false, wait: 0}
-	if (reason === 'transient') return {item: {...item, state: 'failed', reason, tries, error, linkSince: null}, pause: true, wait: 0}
+	// A short error is not proof the computer answered. Keep the outage clock, or a disconnect worded another way starts the two minutes over.
+	if (reason === 'transient' && tries < max) return {item: {...item, state: 'waiting', reason, tries, error, linkSince: item.linkSince ?? null}, pause: false, wait: 0}
+	if (reason === 'transient') return {item: {...item, state: 'failed', reason, tries, error, linkSince: item.linkSince ?? null}, pause: true, wait: 0}
 	return {item: {...item, state: 'failed', reason, tries, error, linkSince: null}, pause: false, wait: 0}
 }
 
