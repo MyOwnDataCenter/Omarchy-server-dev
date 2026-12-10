@@ -60,6 +60,7 @@ test('the phone bell and the desktop note scroll to and mark Check or Update', (
 	assert.match(settings, /className="btn small settings-update-action"/)
 	assert.match(settings, /className="btn primary small settings-update-action"/)
 	assert.match(settings, /className="btn get settings-update-action"/)
+	assert.match(settings, /queueMicrotask\(\(\) => \{/)
 	assert.match(settings, /scrollIntoView\(\{behavior: reduce \? 'auto' : 'smooth', block: 'center'\}\)/)
 	assert.match(settings, /button\?\.focus\(\{preventScroll: true\}\)/)
 	assert.match(css, /@keyframes settings-update-pulse/)

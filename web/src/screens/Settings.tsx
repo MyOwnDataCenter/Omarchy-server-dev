@@ -129,18 +129,25 @@ export function Settings({
 		else if (updateFinished(sawRunning.current, status.data)) location.reload()
 	}, [updating, status.data])
 	// The update notification opens this page, then this brings Software update into view and marks the button.
+	// The desktop window resets its scroller when Settings remounts. Scroll after that reset, or a cached check leaves the mark off screen.
 	useEffect(() => {
 		if (!showUpdate) return
-		const section = updateSection.current
-		const button = section?.querySelector<HTMLButtonElement>('.settings-update-action')
-		const target = button ?? section
-		if (target) {
+		let cancel = false
+		queueMicrotask(() => {
+			if (cancel) return
+			const section = updateSection.current
+			const button = section?.querySelector<HTMLButtonElement>('.settings-update-action')
+			const target = button ?? section
+			if (!target) return
 			const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 			target.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'center'})
 			button?.focus({preventScroll: true})
-		}
+		})
 		const timer = window.setTimeout(() => setShowUpdate(false), 2600)
-		return () => window.clearTimeout(timer)
+		return () => {
+			cancel = true
+			window.clearTimeout(timer)
+		}
 	}, [showUpdate, check.data?.available, updating, updateError])
 
 	const revoke = async (s: ActiveSession) => {
