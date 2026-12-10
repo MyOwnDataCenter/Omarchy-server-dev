@@ -11,6 +11,7 @@ import {join} from 'node:path'
 
 import {RpcError} from './rpc.mjs'
 import {stoppedMessage} from './exec-error.mjs'
+import {IS_MAC} from './darwin.mjs'
 
 export const HELPER = '/usr/local/libexec/omarchy-server/helper.mjs'
 const FSTAB_MARK = '# omarchy-server pool'
@@ -120,6 +121,8 @@ export function createStorage({dataDir, home = os.homedir(), files, run = execP,
 	}
 
 	async function blockDevices() {
+		// Storage pools (Btrfs, ZFS) are Linux-only: a Mac has no lsblk, and lists no drives to pool.
+		if (IS_MAC) return []
 		const j = JSON.parse(await run('lsblk', ['-J', '-b', '-o', 'NAME,PATH,TYPE,SIZE,ROTA,TRAN,MODEL,SERIAL,FSTYPE,LABEL,UUID,MOUNTPOINTS,RM,HOTPLUG']))
 		return (j.blockdevices ?? []).filter((d) => d.type === 'disk' && !/^(zram|loop|sr|ram)|^mmcblk\d+boot|rpmb$/.test(d.name) && Number(d.size) > 0)
 	}

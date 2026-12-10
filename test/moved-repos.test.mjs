@@ -19,8 +19,9 @@ test('old addresses map to the new account; the server repo is now "server", the
 	assert.equal(movedGithubUrl('https://github.com/MyOwnDataCenter/server'), null)
 	assert.equal(movedGithubUrl('https://github.com/someone/omarchy-server'), null)
 	assert.equal(movedGithubUrl('https://gitlab.com/TouchWorkStation/omarchy-server'), null)
-	assert.equal(REPO_RAW, 'https://raw.githubusercontent.com/MyOwnDataCenter/server')
-	assert.match(INSTALL_COMMAND, /MyOwnDataCenter\/server\/main\/install\.sh/)
+	// This repository is the macOS development line: it installs and updates from itself, not from server.
+	assert.equal(REPO_RAW, 'https://raw.githubusercontent.com/MyOwnDataCenter/omarchy-server-dev')
+	assert.match(INSTALL_COMMAND, /MyOwnDataCenter\/omarchy-server-dev\/main\/install\.sh/)
 	assert.ok(isGithubAppStore('https://github.com/MyOwnDataCenter/app-store') && isGithubAppStore('https://github.com/TouchWorkStation/app-store'))
 })
 

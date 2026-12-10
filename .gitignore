@@ -6,3 +6,7 @@ dist
 __pycache__
 *.pyc
 .superpowers/
+
+# Built on a Mac from omarchyd/mac-pty.c
+omarchyd/.modc-pty
+omarchyd/.modc-pty.new

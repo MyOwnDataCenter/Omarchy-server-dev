@@ -1,0 +1,114 @@
+name: Mac install
+
+# The Mac version end to end on real macOS: runs install.sh the way `curl … | bash` does (piped, no
+# terminal), against this checkout. Then checks the launchd agents, the web app over HTTP and HTTPS,
+# every read-only endpoint, the terminal, the command's restart/stop/start, a second install (update
+# in place) and uninstall. GitHub's Mac runners can't run virtual machines, so Podman's VM is skipped
+# (MODC_SKIP_PODMAN_MACHINE=1); everything else is the real installer.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Apple silicon and Intel (Homebrew in /opt/homebrew and /usr/local).
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      MODC_SKIP_PODMAN_MACHINE: '1'
+      OMARCHY_SERVER_PORT: '7780'
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the scripts
+        run: |
+          /bin/bash -n install.sh
+          /bin/bash -n install-macos.sh
+          /bin/bash -n bin/omarchy-server
+          /bin/bash -n bin/omarchy-server-macos
+          /bin/bash --version | head -1
+      - name: Create the test account (the installer asks in a terminal, which CI doesn't have)
+        run: |
+          mkdir -p "$HOME/.local/share/omarchy-server/omarchyd"
+          node -e '
+            import("./omarchyd/accounts.mjs").then(async ({openAccounts}) => {
+              const a = await openAccounts(process.env.HOME + "/.local/share/omarchy-server/omarchyd")
+              await a.createOwner({name: "tester", password: "macos-ci-password"})
+              console.log("owner created")
+            })'
+      - name: Install (piped into macOS's own bash 3.2, like curl … | bash)
+        run: cat install.sh | OMARCHY_SERVER_REPO="$GITHUB_WORKSPACE" /bin/bash
+      - name: Status
+        run: |
+          "$HOME/.local/bin/omarchy-server" status
+          launchctl print "gui/$(id -u)/com.myowndatacenter.omarchyd" | head -20 || launchctl print "user/$(id -u)/com.myowndatacenter.omarchyd" | head -20
+      - name: The web app answers over HTTP and HTTPS
+        run: |
+          curl -fsS -o /dev/null -w 'http %{http_code}\n' http://127.0.0.1:7780/
+          curl -fsSk -o /dev/null -w 'https %{http_code}\n' https://127.0.0.1:7780/
+      - name: Every read-only endpoint answers without crashing
+        run: |
+          cd "$HOME/.local/share/omarchy-server/app"
+          "$(brew --prefix)/bin/node" scripts/smoke-endpoints.mjs --user tester --password macos-ci-password --timeout 30000 --verbose
+      - name: Home stats read macOS (CPU, memory, network, name)
+        run: |
+          cd "$HOME/.local/share/omarchy-server/app"
+          "$(brew --prefix)/bin/node" --input-type=module -e '
+            const s = await import("./omarchyd/system.mjs")
+            const mem = await s.memoryUsage()
+            const os = await s.osRelease()
+            await s.cpuUsage(); await new Promise((r) => setTimeout(r, 1100)); const cpu = await s.cpuUsage()
+            await s.networkRates(); await new Promise((r) => setTimeout(r, 1100)); const net = await s.networkRates()
+            console.log({os, name: await s.deviceName(), mem, cpu: cpu.totalUsed, net, ips: s.ipAddresses()})
+            if (os.id !== "macos") throw new Error("osRelease should say macOS")
+            if (!(mem.totalUsed > 0 && mem.totalUsed < mem.size)) throw new Error("memory use looks wrong")
+            if (net.rx === null) throw new Error("no network rates")
+          '
+      - name: Processes list
+        run: |
+          cd "$HOME/.local/share/omarchy-server/app"
+          "$(brew --prefix)/bin/node" --input-type=module -e '
+            const {readProcesses} = await import("./omarchyd/processes.mjs")
+            const r = await readProcesses()
+            console.log(r.groups.slice(0, 5).map((g) => `${g.name} ${g.user} ${Math.round(g.mem / 1e6)} MB ${g.cpu}%`).join("\n"))
+            if (!r.groups.length) throw new Error("no processes")
+          '
+      - name: Terminal (BSD script, tmux, resize)
+        run: |
+          cd "$HOME/.local/share/omarchy-server/app"
+          "$(brew --prefix)/bin/node" scripts/smoke-terminal.mjs
+      - name: restart, stop and start
+        run: |
+          omarchy="$HOME/.local/bin/omarchy-server"
+          "$omarchy" restart
+          "$omarchy" stop
+          ! curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:7780/
+          "$omarchy" start
+          for i in $(seq 1 30); do curl -fsS -o /dev/null --max-time 2 http://127.0.0.1:7780/ && break; sleep 1; done
+          curl -fsS -o /dev/null -w 'after start %{http_code}\n' http://127.0.0.1:7780/
+      - name: Install again (update in place keeps the account)
+        run: |
+          cat install.sh | OMARCHY_SERVER_REPO="$GITHUB_WORKSPACE" /bin/bash
+          cd "$HOME/.local/share/omarchy-server/app"
+          "$(brew --prefix)/bin/node" scripts/smoke-endpoints.mjs --user tester --password macos-ci-password --only system.
+      - name: Logs
+        if: always()
+        run: |
+          for f in "$HOME"/.local/share/omarchy-server/logs/*.log "$HOME/.local/share/omarchy-server/install.log"; do
+            [ -f "$f" ] || continue
+            echo "::group::$f"; tail -n 200 "$f"; echo "::endgroup::"
+          done
+      - name: Uninstall
+        run: |
+          "$HOME/.local/bin/omarchy-server" uninstall --purge -y
+          ! launchctl print "gui/$(id -u)/com.myowndatacenter.omarchyd" >/dev/null 2>&1
+          [ ! -e "$HOME/.local/share/omarchy-server" ]

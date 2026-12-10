@@ -1,6 +1,6 @@
 // Watches phone text that sits on the wallpaper and flips it to the card colour when the theme colour is too close.
 import {parseRgbColor, resolveCssColor, type Rgb} from './contrast.ts'
-import {easeProgress, gridPoints, intersectBox, lerpRgb, pixelsBehind, rgbHex, wallBlurAmount, wallInkVote, WALL_INK_BLUR_PX, WALL_INK_EASE_MS, WALL_INK_SELECTOR, WALL_INK_SKIP, type WallBitmap} from './wallInk.ts'
+import {easeProgress, gridPoints, intersectBox, lerpRgb, pixelsBehind, rgbHex, wallBlurAmount, wallInkVote, WALL_INK_BLUR_PX, WALL_INK_EASE_MS, WALL_INK_SELECTOR, WALL_INK_SKIP, type WallBitmap} from './wallInkMath.ts'
 
 const MAX_EDGE = 80
 

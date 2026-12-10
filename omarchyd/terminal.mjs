@@ -7,6 +7,7 @@
 // ends when you `exit` it or ask for a new one. With tmux installed, your shell also outlives
 // omarchyd itself (a restart or an update): it runs in a tmux session of its own, started outside
 // omarchyd's service, and the terminal attaches to it. Without tmux, it ends when omarchyd stops.
+import {IS_MAC, STTY_DEVICE_FLAG, macPty, ptyArgsDarwin, ptyOfDarwin} from './darwin.mjs'
 import {execFile, spawn} from 'node:child_process'
 import {mkdir, readdir, readFile, readlink, writeFile} from 'node:fs/promises'
 import os from 'node:os'
@@ -20,7 +21,9 @@ export function openShell({cols, rows, command = null, cwd = os.homedir(), env =
 	const inner = command ? command.map(quote).join(' ') : `${quote(shell)} -l`
 	// -ixon: Ctrl+S no longer pauses the terminal (it looked frozen until Ctrl+Q). Programs that want
 	// Ctrl+S, like nano, still get it.
-	return spawn('script', ['-q', '-f', '-e', '-c', `stty cols ${cols} rows ${rows} -ixon 2>/dev/null; exec ${inner}`, '/dev/null'], {
+	const setup = `stty cols ${cols} rows ${rows} -ixon 2>/dev/null; exec ${inner}`
+	const [program, args] = IS_MAC ? [macPty(), ptyArgsDarwin(cols, rows, setup)] : ['script', ['-q', '-f', '-e', '-c', setup, '/dev/null']]
+	return spawn(program, args, {
 		cwd,
 		env: {...env, HOME: home, TERM: 'xterm-256color', COLORTERM: 'truecolor', LANG: env.LANG || 'C.UTF-8'},
 	})
@@ -248,6 +251,7 @@ export function parseClientControl(data, isBinary) {
 
 // The pty `script` made for the shell: the terminal device its child reads from (/dev/pts/N).
 async function ptyOf(pid) {
+	if (IS_MAC) return ptyOfDarwin(pid)
 	for (const p of await readdir('/proc').catch(() => [])) {
 		if (!/^\d+$/.test(p)) continue
 		const stat = await readFile(`/proc/${p}/stat`, 'utf8').catch(() => '')
@@ -478,7 +482,7 @@ export function createTerminalSessions({exec = execFile, tmux = null, onSharedCl
 		if (!s.pty) return false
 		// Setting the size signals the programs running in it (SIGWINCH), so full-screen ones redraw.
 		// Bounded: what's typed is held while this runs, so a stuck stty froze the terminal for good.
-		await new Promise((r) => exec('stty', ['-F', s.pty, 'cols', String(cols), 'rows', String(rows)], {timeout: 3_000}, () => r()))
+		await new Promise((r) => exec('stty', [STTY_DEVICE_FLAG, s.pty, 'cols', String(cols), 'rows', String(rows)], {timeout: 3_000}, () => r()))
 		s.cols = cols
 		s.rows = rows
 		return true

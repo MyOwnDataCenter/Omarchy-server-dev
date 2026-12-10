@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
 
 import {apcaContrast, contrastRatio} from '../web/src/theme/contrast.ts'
-import {applyShade, coverPixel, easeProgress, lerpRgb, linearShade, pixelsBehind, shadeMultiplier, wallBlurAmount, wallInkChoice, wallInkVote, WALL_INK_BIAS, WALL_INK_BLUR_PX, WALL_INK_EASE_MS, WALL_INK_LEAD, WALL_INK_READABLE, WALL_INK_SELECTOR} from '../web/src/theme/wallInk.ts'
+import {applyShade, coverPixel, easeProgress, lerpRgb, linearShade, pixelsBehind, shadeMultiplier, wallBlurAmount, wallInkChoice, wallInkVote, WALL_INK_BIAS, WALL_INK_BLUR_PX, WALL_INK_EASE_MS, WALL_INK_LEAD, WALL_INK_READABLE, WALL_INK_SELECTOR} from '../web/src/theme/wallInkMath.ts'
 
 const CSS = readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8')
 const APP = readFileSync(new URL('../web/src/App.tsx', import.meta.url), 'utf8')

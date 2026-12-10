@@ -1,6 +1,6 @@
 import {useCallback, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 
-import {chipEdgeFade, chipScrollEnds, chipScrollTarget} from './categoryChips'
+import {chipEdgeFade, chipScrollEnds, chipScrollTarget} from './categoryChipsScroll'
 import {Icon} from './icons'
 import {rovingKeyDown, TAB_SELECTOR} from './roving'
 import {haptic} from './ui'

@@ -45,6 +45,7 @@ import {listHostUsb} from './usb.mjs'
 import {serverRuntimeCommandFor} from './runtimeTask.mjs'
 import {installTargetId} from './install-target.mjs'
 import {usbComposeOverlay} from './usb.mjs'
+import {IS_MAC} from './darwin.mjs'
 import {buildAppRedirectUris, buildOidcCaBundle, oidcComposeOverlay, oidcSummaryForStore, oidcVarsFor, parseManifestOidc, resolveAppOidcSpec} from './app-oidc.mjs'
 import {stoppedMessage} from './exec-error.mjs'
 
@@ -2442,6 +2443,9 @@ export function createApps({dataDir, home = os.homedir(), webPort = 7780, run = 
 	async function prepareOwnership(app) {
 		// Only the data folders: the app's compose file and manifests stay yours, so omarchyd can read them.
 		const dirs = [...new Set(app.dataDirs ?? [])]
+		// On a Mac, containers run in Podman's virtual machine and see your folders through its file
+		// share, which maps every container user to you: there is no user namespace to hand them to.
+		if (IS_MAC) return
 		if (dirs.length) await run('podman', ['unshare', 'chown', '-R', `${APP_UID}:${APP_UID}`, ...dirs], {env: engineEnv})
 		const sub = await subordinateId()
 		if (sub !== null) {
@@ -2464,6 +2468,22 @@ export function createApps({dataDir, home = os.homedir(), webPort = 7780, run = 
 	// An app's exports.sh (bash from its store) sets extra variables, such as ports or derived
 	// passwords. It runs in a bubblewrap sandbox: no network, read-only system, only its own app folder
 	// (writable, as some keep generated passwords there), a clean environment, and a time limit. Its exported variables are returned.
+	// macOS stand-in for the bubblewrap sandbox below: sandbox-exec (part of macOS) with no network and
+	// writes only to the app's folder and a private temporary folder, a clean environment and a time limit.
+	async function macExports(script, env, dir) {
+		const tmp = await realpath(await mkdtemp(join(os.tmpdir(), 'modc-exports-')))
+		try {
+			const real = await realpath(dir).catch(() => dir)
+			const q = (p) => JSON.stringify(p)
+			const profile = `(version 1)(allow default)(deny network*)(deny file-write*)(allow file-write* (subpath ${q(real)}) (subpath ${q(tmp)}) (literal "/dev/null"))`
+			const body = script.replaceAll('/tmp/.wanted', '"$OMARCHY_TMP/.wanted"')
+			// env -i: only these variables, none of omarchyd's own (they would read as the script's exports).
+			const vars = Object.entries({...env, OMARCHY_TMP: tmp, TMPDIR: tmp}).map(([k, v]) => `${k}=${v}`)
+			return await run('/usr/bin/env', ['-i', ...vars, '/usr/bin/sandbox-exec', '-p', profile, '/bin/bash', '-c', body], {cwd: dir, timeout: 15_000}).catch(() => '')
+		} finally {
+			await rm(tmp, {recursive: true, force: true}).catch(() => {})
+		}
+	}
 	async function runExports(app, dir = appDir(app.id), {isolate = false} = {}) {
 		if (!(await exists(join(dir, 'exports.sh')))) return {}
 		const base = composeEnv({...app, exports: {}}, {isolate})
@@ -2484,7 +2504,8 @@ export function createApps({dataDir, home = os.homedir(), webPort = 7780, run = 
 			'EXPORTS_APP_ID="$APP_ID" EXPORTS_APP_DIR="$APP_DATA_DIR" EXPORTS_TOR_DATA_DIR="$TOR_DATA_DIR"',
 			'cd "$APP_DATA_DIR" && . ./exports.sh >/dev/null 2>&1',
 			'unset OMARCHY_DERIVED',
-			'env -0',
+			// macOS's env has no -0: perl (part of macOS) prints the same NUL-separated list.
+			IS_MAC ? `/usr/bin/perl -e 'print map { "$_=$ENV{$_}\\0" } keys %ENV'` : 'env -0',
 			`if [ -f /tmp/.wanted ]; then printf '${MARK}\\0'; tr '\\n' '\\0' < /tmp/.wanted; fi`,
 		].join('\n')
 		const table = new Map()
@@ -2494,7 +2515,12 @@ export function createApps({dataDir, home = os.homedir(), webPort = 7780, run = 
 			const env = {...base, OMARCHY_DERIVED: [...table].map(([k, v]) => `${k}\t${v}`).join('\n'), OMARCHY_HOST_IPS: ips, PATH: '/usr/bin'}
 			delete env.DOCKER_HOST
 			const setenv = Object.entries(env).flatMap(([k, v]) => ['--setenv', k, String(v)])
-			const out = await run(
+			// No bubblewrap on macOS. For internal testing the script runs with the same clean environment,
+			// time limit and working folder, under sandbox-exec with no network and writes only to its
+			// own folder and a private temporary one. TMPDIR stands in for the sandbox's private /tmp.
+			const out = IS_MAC
+				? await macExports(script, env, dir)
+				: await run(
 				'bwrap',
 				['--ro-bind', '/usr', '/usr', '--symlink', 'usr/bin', '/bin', '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib', '/lib64', '--ro-bind', '/etc/ssl', '/etc/ssl', '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--bind', dir, dir, '--unshare-all', '--die-with-parent', '--clearenv', ...setenv, '/usr/bin/bash', '-c', script],
 				{timeout: 15_000},
@@ -2506,7 +2532,7 @@ export function createApps({dataDir, home = os.homedir(), webPort = 7780, run = 
 			for (const pair of at < 0 ? parts : parts.slice(0, at)) {
 				const i = pair.indexOf('=')
 				const k = pair.slice(0, i)
-				if (i > 0 && /^[A-Z][A-Z0-9_]*$/.test(k) && !(k in env) && k !== 'PWD' && k !== 'SHLVL' && k !== 'OLDPWD' && k !== '_') result[k] = pair.slice(i + 1)
+				if (i > 0 && /^[A-Z][A-Z0-9_]*$/.test(k) && !(k in env) && k !== 'PWD' && k !== 'SHLVL' && k !== 'OLDPWD' && k !== '_' && k !== 'TMPDIR' && k !== 'OMARCHY_TMP') result[k] = pair.slice(i + 1)
 			}
 			if (!wanted.length) break
 			for (const id of wanted.slice(0, 64)) {

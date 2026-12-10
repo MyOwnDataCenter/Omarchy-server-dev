@@ -58,6 +58,7 @@ import {
 	remoteHostStatus,
 	requireContainersGrant,
 } from './remote-containers.mjs'
+import {IS_MAC, MAC_UNAVAILABLE} from './darwin.mjs'
 
 const NAME = /^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$/
 const SNAPSHOT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/
@@ -364,7 +365,7 @@ export function createContainers({run = defaultRun, reservedPorts = [], user = o
 		try {
 			return await run(args, opts)
 		} catch (error) {
-			if (error?.code === 'ENOENT') throw new RpcError('PRECONDITION_FAILED', 'CONTAINERS_NOT_SET_UP: Incus isn’t installed on this server yet.')
+			if (error?.code === 'ENOENT') throw new RpcError('PRECONDITION_FAILED', `CONTAINERS_NOT_SET_UP: ${IS_MAC ? MAC_UNAVAILABLE('LXC containers') : 'Incus isn’t installed on this server yet.'}`)
 			throw new RpcError('INTERNAL_SERVER_ERROR', message(error))
 		}
 	}
@@ -372,7 +373,7 @@ export function createContainers({run = defaultRun, reservedPorts = [], user = o
 	const localFileRequest = (method, urlPath, opts) => {
 		if (!cachedFileRequest) {
 			const socket = incusSocketPath()
-			if (!socket) throw new RpcError('PRECONDITION_FAILED', 'CONTAINERS_NOT_SET_UP: Incus isn’t installed on this server yet.')
+			if (!socket) throw new RpcError('PRECONDITION_FAILED', `CONTAINERS_NOT_SET_UP: ${IS_MAC ? MAC_UNAVAILABLE('LXC containers') : 'Incus isn’t installed on this server yet.'}`)
 			cachedFileRequest = incusSocketRequest(socket)
 		}
 		return cachedFileRequest(method, urlPath, opts)
