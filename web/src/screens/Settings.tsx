@@ -18,15 +18,14 @@ import {OmarchySyncSwitch, OmarchyThemes} from '../OmarchyThemes'
 import {omarchySyncOf, withAppOmarchyTheme, withOmarchySync} from '../omarchyAppTheme'
 import {UnraidPage} from '../unraid'
 import {OidcSheet} from './Oidc'
-import {ConnectPage, connectSummary, useConnectStatus} from './Connect'
+import {ConnectPage} from './Connect'
 import {WhatsNewSheet, allReleases} from '../WhatsNew'
 import {clearTotpSetupQuery} from './twoFactorQuery'
 import {ReinstallRow} from '../ReinstallCommand'
 import {MIN_PASSWORD_LENGTH, PASSWORD_SHEET_SUBTITLE, browserName, updateFinished, updateStartFailure} from './settingsHelpers'
+import {takeSoftwareUpdateFocus} from '../desktop/settingsPage'
 import {safeSession} from '../safeStorage'
 import {FormSheet, useSave} from './formSheet'
-import {PollPaceControl} from '../PollPaceControl'
-
 function useQ<T>(path: string, input?: unknown, opts: {enabled?: boolean; refetchInterval?: number | false; staleTime?: number; refetchOnWindowFocus?: boolean; refetchOnReconnect?: boolean} = {}) {
 	return useQuery({queryKey: [path, input], queryFn: () => query<T>(path, input), retry: false, staleTime: 15_000, ...opts})
 }
@@ -82,19 +81,14 @@ export function Settings({
 
 	const twoFactor = useQ<boolean>('user.is2faEnabled')
 	const oidc = useQ<{clientCount: number}>('oidc.status', undefined, {enabled: owner})
-	// MODC Connect is a pre-release: shown only after the owner turns on "Pre-release Cloud Connect" (a paired server counts as ticked).
-	const prealpha = useQ<{on: boolean; locked: boolean}>('connect.prealpha', undefined, {enabled: owner})
-	const connectShown = owner && prealpha.data?.on === true
-	const connect = useConnectStatus(connectShown && page === 'main')
-	// Starts after a restart or power cut with nobody signed in (headless servers).
-	const bootStart = useQ<{startsAtBoot: boolean | null; diskLock?: {encrypted: boolean; unlocksItself: boolean} | null}>('system.bootStart', undefined, {enabled: owner})
-	const diskWaits = !!bootStart.data?.diskLock?.encrypted && !bootStart.data.diskLock.unlocksItself
 	const sessions = useQ<ActiveSession[]>('user.listSessions')
 	const check = useQ<{available: boolean; version: string; name: string; channel?: 'stable' | 'prerelease'; releaseNotes?: string}>('system.checkUpdate', undefined, {enabled: owner})
 	const [updating, setUpdating] = useState(false)
 	const [updateError, setUpdateError] = useState<string | null>(null)
 	const [notes, setNotes] = useState(false)
 	const [updateNotes, setUpdateNotes] = useState(false)
+	const [showUpdate, setShowUpdate] = useState(() => takeSoftwareUpdateFocus(safeSession))
+	const updateSection = useRef<HTMLDivElement>(null)
 	const status = useQ<{running: boolean; progress: number; description: string; error: boolean | string}>('system.updateStatus', undefined, {
 		enabled: owner && updating,
 		refetchInterval: updating ? 1500 : false,
@@ -134,6 +128,27 @@ export function Settings({
 		if (status.data?.running) sawRunning.current = true
 		else if (updateFinished(sawRunning.current, status.data)) location.reload()
 	}, [updating, status.data])
+	// The update notification opens this page, then this brings Software update into view and marks the button.
+	// The desktop window resets its scroller when Settings remounts. Scroll after that reset, or a cached check leaves the mark off screen.
+	useEffect(() => {
+		if (!showUpdate) return
+		let cancel = false
+		queueMicrotask(() => {
+			if (cancel) return
+			const section = updateSection.current
+			const button = section?.querySelector<HTMLButtonElement>('.settings-update-action')
+			const target = button ?? section
+			if (!target) return
+			const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+			target.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'center'})
+			button?.focus({preventScroll: true})
+		})
+		const timer = window.setTimeout(() => setShowUpdate(false), 2600)
+		return () => {
+			cancel = true
+			window.clearTimeout(timer)
+		}
+	}, [showUpdate, check.data?.available, updating, updateError])
 
 	const revoke = async (s: ActiveSession) => {
 		const d = describeSession(s)
@@ -148,7 +163,7 @@ export function Settings({
 	if (page === 'unraid' && owner) return <UnraidPage onBack={() => openPage('main')} />
 	if (page === 'connect' && owner) return <ConnectPage onBack={() => openPage('main')} />
 	if (page === 'assistant') return <AssistantPage onBack={() => openPage('main')} />
-	// Drives, pools, drive health and sleep on the host server (also under Machines › the server).
+	// Drives stay on this server’s machine page. A session already open on this page can still return.
 	if (page === 'storage' && owner) return <StoragePage onBack={() => openPage('main')} target="host" />
 	if (page === 'omarchy-themes')
 		return (
@@ -188,56 +203,44 @@ export function Settings({
 				</h1>
 			</div>
 
-			<div>
-				<div className="section-head" style={{marginTop: 18}} />
-				<div className="glass group" style={{'--inset': '62px'} as CSSProperties}>
-					<div className="settings-profile">
-						<span className="avatar">{initials(user.data?.name)}</span>
-						<span style={{flex: 1, minWidth: 0}}>
-							<b>{user.data?.name ?? ' '}</b>
-							<span>
-								{user.data?.role === 'member' ? 'Member' : 'Owner'} · {boot.server?.device ?? 'server'}
-							</span>
+			<Group title="You">
+				<div className="settings-profile">
+					<span className="avatar">{initials(user.data?.name)}</span>
+					<span style={{flex: 1, minWidth: 0}}>
+						<b>{user.data?.name ?? ' '}</b>
+						<span>
+							{user.data?.role === 'member' ? 'Member' : 'Owner'} · {boot.server?.device ?? 'server'}
 						</span>
-					</div>
-					<Row icon="user" color="var(--blue)" label="Name" value={user.data?.name} onClick={() => setSheet('name')} />
-					<Row icon="key" color="#8e8e93" label="Password" onClick={() => setSheet('password')} />
-					<Row icon="shield" color="var(--green)" label="Two-factor authentication" value={twoFactor.data === undefined ? '' : twoFactor.data ? 'On' : 'Off'} onClick={() => setSheet('2fa')} />
-					{owner && <Row icon="link" color="var(--blue)" label="Sign-in for apps" value={oidc.data ? `${oidc.data.clientCount} ${oidc.data.clientCount === 1 ? 'app' : 'apps'}` : ''} onClick={() => setSheet('oidc')} />}
+					</span>
 				</div>
-			</div>
+				<Row icon="user" color="var(--blue)" label="Name" value={user.data?.name} onClick={() => setSheet('name')} />
+				<Row icon="key" color="#8e8e93" label="Password" onClick={() => setSheet('password')} />
+				<Row icon="shield" color="var(--green)" label="Two-factor authentication" value={twoFactor.data === undefined ? '' : twoFactor.data ? 'On' : 'Off'} onClick={() => setSheet('2fa')} />
+			</Group>
 
-			<div>
-				<div className="section-head" style={{marginTop: 18}} />
-				<div className="glass group" style={{'--inset': '62px'} as CSSProperties}>
-					<Row
-						icon="palette"
-						color="var(--pink, #ec4899)"
-						label="Appearance"
-						onClick={() => {
-							// Desktop: open Appearance as its own window so Settings stays and the gear can refocus it.
-							if (onOpenAppearance) {
-								onOpenAppearance()
-								return
-							}
-							openPage('appearance')
-						}}
-					/>
-					<Row icon="info" color="var(--blue)" label="Restore tutorials" sub="Show the notes you have dismissed" onClick={() => setPrefs({...prefs, dismissedTutorials: []})} />
-					{owner && <Row icon="disk" color="var(--teal)" label="Storage" sub="Drives, pools, drive health and sleep" onClick={() => openPage('storage')} />}
-					{owner && <Row icon="move" color="var(--orange, #f59e0b)" label="Move from Unraid" onClick={() => openPage('unraid')} />}
-					{owner && <Row icon="link" color="var(--accent)" label="MODC Cloud Connect" sub="Reach this server from anywhere, at your own address" value={connectShown ? connectSummary(connect.data) : 'Set up'} onClick={() => openPage('connect')} />}
-				</div>
-			</div>
+			<Group title="Appearance">
+				<Row
+					icon="palette"
+					color="var(--pink, #ec4899)"
+					label="Appearance"
+					onClick={() => {
+						// Desktop: open Appearance as its own window so Settings stays and the gear can refocus it.
+						if (onOpenAppearance) {
+							onOpenAppearance()
+							return
+						}
+						openPage('appearance')
+					}}
+				/>
+				<Row icon="info" color="var(--blue)" label="Restore tutorials" sub="Show the notes you have dismissed" onClick={() => setPrefs({...prefs, dismissedTutorials: []})} />
+			</Group>
 
-			<div>
-				<div className="section-head" style={{marginTop: 18}} />
-				<div className="glass group" style={{'--inset': '62px'} as CSSProperties}>
-					<Row icon="sparkle" color="var(--accent)" label="Assistant" onClick={() => openPage('assistant')} />
-				</div>
-			</div>
+			<Group title="Assistant">
+				<Row icon="sparkle" color="var(--accent)" label="Assistant" onClick={() => openPage('assistant')} />
+			</Group>
 
-			<Group title="Signed-in devices" footer="Every browser and app signed in to your server with your account.">
+			<Group title="Sign-in" footer="Every browser and app signed in to your server with your account.">
+				{owner && <Row icon="link" color="var(--blue)" label="Sign-in for apps" value={oidc.data ? `${oidc.data.clientCount} ${oidc.data.clientCount === 1 ? 'app' : 'apps'}` : ''} onClick={() => setSheet('oidc')} />}
 				{(sessions.data ?? []).map((s) => {
 					const d = describeSession(s)
 					return (
@@ -261,46 +264,37 @@ export function Settings({
 				{(sessions.data?.length ?? 0) > 1 && <Row icon="signout" color="var(--red)" label="Sign out all other devices" onClick={revokeOthers} />}
 			</Group>
 
-			{owner && <PollPaceControl kind="system" />}
+			<Group
+				title="Connection"
+				footer={
+					<>
+						Apps such as Brave (HTTPS), Vaultwarden and Actual only work on https:// pages. This server answers https:// on the same address with its own
+						certificate. To stop the browser warning, trust it on each device: iPhone and iPad, open the downloaded profile in Settings → General → VPN &
+						Device Management, then turn it on in General → About → Certificate Trust Settings. Mac: open it, then in Keychain Access set it to Always Trust.
+						Windows: open it and install it under Trusted Root Certification Authorities. Android: Settings → Security → Install a certificate → CA certificate.
+						{owner && (
+							<>
+								{' '}
+								“Always use the secure address” sends a browser that opens a page over http:// to https:// (here and in your apps). App clients and phone apps that talk to an app directly are not
+								redirected. Turn it on once your devices trust the certificate. “Lock after viewing remotely” locks the server’s own screen again a minute after the last remote viewer
+								leaves, when you signed in to it from here.
+							</>
+						)}
+					</>
+				}
+			>
+				<Row icon="shield" color="var(--green)" label="This connection" value={location.protocol === 'https:' ? 'Secure (https)' : 'Not secure (http)'} />
+				{location.protocol !== 'https:' && <Row icon="key" color="var(--blue)" label="Use the secure address" value={`https://${location.host}`} href={`https://${location.host}${location.pathname}`} />}
+				<Row icon="download" color="var(--teal)" label="Trust this server on this device" value="Certificate" href="/api/tls/ca.crt" />
+				{owner && <SecurityRows />}
+			</Group>
 
 			{owner && (
+				<div ref={updateSection} id="software-update" className={showUpdate ? 'settings-update-focus' : undefined}>
 				<Group title="Software update">
 					<Row icon="sparkle" color="var(--pink)" label="What’s new" value={<VersionTag version={boot.touch.version} info={boot.server} />} onClick={() => setNotes(true)} />
 					{notes && <WhatsNewSheet releases={allReleases(boot.touch.version)} version={boot.touch.version} onClose={() => setNotes(false)} />}
 					<Row icon="server" color="var(--blue)" label="MODC" value={<VersionTag version={boot.server?.version} info={boot.server} />} />
-					{diskWaits && (
-						<div className="row static update-error" role="alert">
-							<span className="row-ico" style={{'--c': 'var(--orange, var(--peach))'} as CSSProperties}>
-								<Icon name="key" size={19} />
-							</span>
-							<span className="main">
-								<b style={{fontWeight: 600}}>Waits for the disk password after a restart</b>
-								<span>
-									This computer’s disk is encrypted. After a restart or power cut it stops at the disk password screen, before this server or remote access can start, so someone has to type it at the computer. To have it start by itself, set the disk to unlock with the computer’s TPM chip (it then unlocks only on this computer, as long as its startup isn’t changed).
-								</span>
-							</span>
-						</div>
-					)}
-					{bootStart.data?.startsAtBoot === false ? (
-						<div className="row static update-error" role="alert">
-							<span className="row-ico" style={{'--c': 'var(--orange, var(--peach))'} as CSSProperties}>
-								<Icon name="power" size={19} />
-							</span>
-							<span className="main">
-								<b style={{fontWeight: 600}}>Doesn’t start after a restart</b>
-								<span>After a restart or power cut, this server stays off until someone signs in on it. Turn this on for a server with no screen.</span>
-							</span>
-							<button
-								className="btn small"
-								disabled={save.isPending}
-								onClick={() => save.mutate({path: 'system.enableBootStart', done: 'This server now starts after a restart', refresh: ['system.bootStart']})}
-							>
-								Turn on
-							</button>
-						</div>
-					) : bootStart.data?.startsAtBoot === true ? (
-						<Row icon="power" color="var(--green)" label="Starts after a restart" value="On" />
-					) : null}
 					{updateError && !updating && (
 						<div className="row static update-error" role="alert">
 							<span className="row-ico" style={{'--c': 'var(--red)'} as CSSProperties}>
@@ -310,7 +304,7 @@ export function Settings({
 								<b style={{fontWeight: 600}}>The update didn’t install</b>
 								<span>{updateError}</span>
 							</span>
-							<button className="btn small" onClick={() => (check.refetch(), startUpdate())}>
+							<button className="btn small settings-update-action" onClick={() => (check.refetch(), startUpdate())}>
 								Try again
 							</button>
 						</div>
@@ -333,7 +327,7 @@ export function Settings({
 								color="var(--accent)"
 								label={`${check.data.name ?? check.data.version} available`}
 								trailing={
-									<button className="btn primary small" onClick={startUpdate}>
+									<button className="btn primary small settings-update-action" onClick={startUpdate}>
 										Update
 									</button>
 								}
@@ -353,47 +347,16 @@ export function Settings({
 							color="var(--green)"
 							label={check.isFetching ? 'Checking…' : check.error ? 'Couldn’t check for updates' : check.data?.channel === 'prerelease' ? 'Up to date · Pre-release' : 'Up to date'}
 							trailing={
-								<button className="btn get" onClick={() => check.refetch()} disabled={check.isFetching}>
+								<button className="btn get settings-update-action" onClick={() => check.refetch()} disabled={check.isFetching}>
 									Check
 								</button>
 							}
 						/>
 					)}
 					<ReinstallRow />
-					<Row
-						icon="link"
-						color="var(--accent)"
-						label="Pre-release Cloud Connect"
-						sub={prealpha.data?.locked ? 'On while this server is paired. Disconnect it in Settings → MODC Cloud Connect to turn this off.' : 'Turned on by Set up in Settings → MODC Cloud Connect. An early test: it can change or break.'}
-						trailing={
-							<Switch
-								on={!!prealpha.data?.on}
-								disabled={!prealpha.data || prealpha.data.locked || save.isPending}
-								label="Pre-release Cloud Connect"
-								onChange={(v) => save.mutate({path: 'connect.setPrealpha', input: {on: v}, done: v ? 'Cloud Connect is on' : 'Cloud Connect is off', refresh: ['connect.prealpha', 'connect.status']})}
-							/>
-						}
-					/>
 				</Group>
+				</div>
 			)}
-
-			<Group
-				title="Secure connection"
-				footer={
-					<>
-						Apps such as Brave (HTTPS), Vaultwarden and Actual only work on https:// pages. This server answers https:// on the same address with its own
-						certificate. To stop the browser warning, trust it on each device: iPhone and iPad, open the downloaded profile in Settings → General → VPN &
-						Device Management, then turn it on in General → About → Certificate Trust Settings. Mac: open it, then in Keychain Access set it to Always Trust.
-						Windows: open it and install it under Trusted Root Certification Authorities. Android: Settings → Security → Install a certificate → CA certificate.
-					</>
-				}
-			>
-				<Row icon="shield" color="var(--green)" label="This connection" value={location.protocol === 'https:' ? 'Secure (https)' : 'Not secure (http)'} />
-				{location.protocol !== 'https:' && <Row icon="key" color="var(--blue)" label="Use the secure address" value={`https://${location.host}`} href={`https://${location.host}${location.pathname}`} />}
-				<Row icon="download" color="var(--teal)" label="Trust this server on this device" value="Certificate" href="/api/tls/ca.crt" />
-			</Group>
-
-			{owner && <SecurityGroup />}
 
 			<p className="footer-note">
 				<VersionTag prefix="MODC " version={boot.touch.version} info={boot.server} />
@@ -1611,7 +1574,7 @@ type Security = {exists: boolean; restricted: boolean; alwaysHttps: boolean; loc
 
 // Security settings: each one is off-by-default or keeps today's behaviour, so nothing changes until
 // the owner chooses it.
-function SecurityGroup() {
+function SecurityRows() {
 	const sec = useQ<Security>('system.security')
 	const save = useSave()
 	const confirm = useConfirm()
@@ -1626,16 +1589,7 @@ function SecurityGroup() {
 	}
 	const s = sec.data
 	return (
-		<Group
-			title="Security"
-			footer={
-				<>
-					“Always use the secure address” sends a browser that opens a page over http:// to https:// (here and in your apps). App clients and phone apps that talk to an app directly are not
-					redirected. Turn it on once your devices trust the certificate. “Lock after viewing remotely” locks the server’s own screen again a minute after the last remote viewer
-					leaves, when you signed in to it from here.
-				</>
-			}
-		>
+		<>
 			<Row
 				icon="shield"
 				color="var(--green)"
@@ -1651,7 +1605,7 @@ function SecurityGroup() {
 			/>
 			<Row icon="key" color="var(--blue)" label="Always use the secure address" trailing={<Switch on={!!s?.alwaysHttps} disabled={!s} label="Always use the secure address" onChange={(v) => set({alwaysHttps: v}, v ? 'Pages now open over https://' : 'http:// pages allowed again')} />} />
 			<Row icon="clock" color="var(--peach)" label="Lock after viewing remotely" trailing={<Switch on={s?.lockAfterRemote !== false} disabled={!s} label="Lock after viewing remotely" onChange={(v) => set({lockAfterRemote: v}, v ? 'The screen locks after remote viewing' : 'The screen stays signed in')} />} />
-		</Group>
+		</>
 	)
 }
 

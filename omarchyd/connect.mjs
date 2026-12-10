@@ -105,7 +105,7 @@ export function createConnect({dataDir, apiBase = CONNECT_API, fetchImpl = fetch
 	const dir = join(dataDir, 'connect')
 	const file = join(dir, 'connect.json')
 	// Pre-release: MODC Connect is shown and can be paired only after the owner ticks "Pre-release Cloud Connect"
-	// (Settings → Software update). This file says they did. A server that is already paired, or is
+	// (System → MODC Cloud Connect). This file says they did. A server that is already paired, or is
 	// pairing, counts as ticked, so an update never cuts off a pairing, address or tunnel.
 	const prealphaFile = join(dir, 'prealpha')
 	let prealpha = prealphaOn
@@ -417,7 +417,7 @@ export function createConnect({dataDir, apiBase = CONNECT_API, fetchImpl = fetch
 
 	async function pair(input) {
 		await ready
-		if (!enabled()) throw new RpcError('PRECONDITION_FAILED', 'MODC Cloud Connect isn’t on for this server. Press Set up in Settings → MODC Cloud Connect.')
+		if (!enabled()) throw new RpcError('PRECONDITION_FAILED', 'MODC Cloud Connect isn’t on for this server. Press Set up in System → MODC Cloud Connect.')
 		return serial(async () => {
 			if (state.device?.credential) throw new RpcError('CONFLICT', 'This server is already connected. Disconnect it first to pair it again.')
 			// A code still waiting: show the same one (codes are limited to five per network per 10 minutes).
@@ -502,7 +502,7 @@ export function createConnect({dataDir, apiBase = CONNECT_API, fetchImpl = fetch
 		await ready
 		const on = input?.on === true
 		return serial(async () => {
-			if (!on && engaged()) throw new RpcError('CONFLICT', 'This server is paired with myowndatacenter.com. Disconnect it in Settings → MODC Cloud Connect first.')
+			if (!on && engaged()) throw new RpcError('CONFLICT', 'This server is paired with myowndatacenter.com. Disconnect it in System → MODC Cloud Connect first.')
 			await mkdir(dir, {recursive: true, mode: 0o700})
 			if (on) await writeFile(prealphaFile, 'Pre-release Cloud Connect is on for this server.\n', {mode: 0o600})
 			else await rm(prealphaFile, {force: true})
@@ -511,7 +511,7 @@ export function createConnect({dataDir, apiBase = CONNECT_API, fetchImpl = fetch
 		})
 	}
 
-	// Settings → MODC Cloud Connect → Set up: the owner's press is the opt-in, so turn Cloud Connect on and
+	// System → MODC Cloud Connect → Set up: the owner's press is the opt-in, so turn Cloud Connect on and
 	// get a code in one step. The page then opens myowndatacenter.com with the code in the link.
 	async function setup(input) {
 		await ready

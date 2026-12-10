@@ -13,9 +13,9 @@ test('Software update keeps Reinstall next to Check and Update', () => {
 	const update = group.search(/>\s*Update\s*</)
 	const check = group.search(/>\s*Check\s*</)
 	const reinstall = group.indexOf('<ReinstallRow')
-	const prerelease = group.indexOf('Pre-release Cloud Connect')
 	assert.ok(update > 0 && check > update, 'Check and Update stay in Software update')
-	assert.ok(reinstall > check && reinstall < prerelease, 'Reinstall sits with Check and Update')
+	assert.ok(reinstall > check, 'Reinstall sits with Check and Update')
+	assert.equal(group.includes('Pre-release Cloud Connect'), false)
 })
 
 test('Reinstall shows the server command so it can be copied without the terminal', () => {

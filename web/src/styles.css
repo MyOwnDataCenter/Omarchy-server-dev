@@ -3907,6 +3907,28 @@ html.desk-mode .toast-stack .toast {
 	font-size: 13.5px;
 	color: var(--muted);
 }
+.settings-update-focus {
+	scroll-margin: 24px;
+}
+.settings-update-focus .settings-update-action {
+	outline: 2px solid var(--accent);
+	outline-offset: 3px;
+	animation: settings-update-pulse 1.2s ease-in-out 2;
+}
+@keyframes settings-update-pulse {
+	0%,
+	100% {
+		box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent);
+	}
+	50% {
+		box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 45%, transparent);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.settings-update-focus .settings-update-action {
+		animation: none;
+	}
+}
 .row .trail {
 	font-size: 14.5px;
 	color: var(--muted);
