@@ -53,6 +53,16 @@ test('a dropped step is tried again, and a computer that stays away is reported'
 	await assert.rejects(retryLink(async () => { throw new Error('out of space') }, {now: () => 0, sleep: async () => {}}), /out of space/)
 })
 
+test('a later drop starts its own wait after the computer has already come back', () => {
+	const dropped = afterFailure(item(), 'link', 'The computer went offline', 3, 1_000)
+	const full = afterFailure(dropped.item, 'space', 'out of space', 3, 1_000 + 3 * 60_000)
+	assert.equal(full.item.linkSince, null)
+	const again = afterFailure(full.item, 'link', 'The computer went offline', 3, 1_000 + 3 * 60_000)
+	assert.equal(again.pause, false)
+	assert.equal(again.item.state, 'waiting')
+	assert.equal(again.item.linkSince, 1_000 + 3 * 60_000)
+})
+
 test('a short drop is tried again, and the third failure pauses the transfer', () => {
 	assert.equal(TRANSIENT_TRIES, 3)
 	const first = afterFailure(item({tries: 0}), 'transient', 'offline')

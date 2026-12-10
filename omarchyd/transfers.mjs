@@ -237,10 +237,12 @@ export function createTransfers({dataDir, paste, stat = async () => null, toasts
 						item.state = 'done'
 						item.reason = null
 						item.error = null
+						item.linkSince = null
 					} else {
 						item.path = null
 						item.size = null
 						item.state = 'waiting'
+						item.linkSince = null
 					}
 					await save(userId, book.jobs)
 				})
@@ -367,7 +369,7 @@ export function createTransfers({dataDir, paste, stat = async () => null, toasts
 			if (!canResume(row.state, row.items)) throw new RpcError('PRECONDITION_FAILED', 'That transfer can’t be resumed')
 			row.state = 'running'
 			row.cancel = false
-			for (const item of row.items) if (item.reason === 'link') item.linkSince = null
+			for (const item of row.items) item.linkSince = null
 			await save(who, book.jobs)
 			return row
 		})
