@@ -58,10 +58,22 @@ install_macos() {
 	# 2. Packages: only the missing ones. Podman (and Compose with it) is only for apps, so it doesn't stop
 	#    the install: Homebrew has no Podman build for Intel Macs, where Podman's own macOS installer
 	#    (/opt/podman, from podman.io) works instead.
+	#    Intel Macs: Homebrew no longer has prebuilt packages for them and compiles everything from source
+	#    (hours, for Node.js). There, Node.js comes from nodejs.org's own macOS build (checked against its
+	#    published checksums), git from the Command Line Tools, and the rest only if already installed.
 	missing=""
 	apps_missing=""
+	local intel=0 node_dir=""
+	[ "$arch" = x86_64 ] && intel=1
 	for formula in $MAC_PACKAGES; do
 		"$brew" list --formula --versions "$formula" >/dev/null 2>&1 && continue
+		if [ "$intel" = 1 ]; then
+			case "$formula" in
+				podman) [ -x /opt/podman/bin/podman ] || apps_missing="$apps_missing $formula" ;;
+				git) /usr/bin/git --version >/dev/null 2>&1 || missing="$missing git" ;;
+			esac
+			continue
+		fi
 		case "$formula" in
 			podman) [ -x /opt/podman/bin/podman ] || apps_missing="$apps_missing $formula" ;;
 			docker-compose) apps_missing="$apps_missing $formula" ;;
@@ -74,12 +86,37 @@ install_macos() {
 		HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1 "$brew" install $missing || die "Homebrew couldn't install${missing}. See the lines above, then run this installer again."
 	fi
 	local apps_note=""
-	for formula in $apps_missing; do
-		say "Installing $formula with Homebrew (for apps)"
-		HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1 "$brew" install "$formula" ||
-			apps_note="$apps_note $formula"
-	done
+	if [ "$intel" = 1 ]; then
+		apps_note=$apps_missing
+	else
+		for formula in $apps_missing; do
+			say "Installing $formula with Homebrew (for apps)"
+			HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1 "$brew" install "$formula" ||
+				apps_note="$apps_note $formula"
+		done
+	fi
 	node_bin="$prefix/bin/node"
+	if [ "$intel" = 1 ]; then
+		node_dir="$BASE/node"
+		node_bin="$node_dir/bin/node"
+		if ! "$node_bin" -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 20 ? 0 : 1)' >/dev/null 2>&1; then
+			say "Downloading Node.js 22 (LTS) for Intel Macs from nodejs.org"
+			local dist=https://nodejs.org/dist/latest-v22.x tmp tarball sum
+			tmp=$(mktemp -d -t modc-node)
+			curl -fsSL "$dist/SHASUMS256.txt" -o "$tmp/SHASUMS256.txt" || die "Couldn't reach nodejs.org to download Node.js."
+			tarball=$(awk '/node-v[0-9.]+-darwin-x64\.tar\.gz$/ { print $2; exit }' "$tmp/SHASUMS256.txt")
+			[ -n "$tarball" ] || die "nodejs.org didn't list a Node.js build for Intel Macs."
+			curl -fsSL "$dist/$tarball" -o "$tmp/$tarball" || die "Couldn't download $tarball from nodejs.org."
+			sum=$(awk -v f="$tarball" '$2 == f { print $1 }' "$tmp/SHASUMS256.txt")
+			[ "$(shasum -a 256 "$tmp/$tarball" | awk '{print $1}')" = "$sum" ] || die "The Node.js download didn't match its published checksum; nothing was installed."
+			rm -rf "$node_dir.new"
+			mkdir -p "$node_dir.new"
+			tar -xzf "$tmp/$tarball" -C "$node_dir.new" --strip-components 1 || die "Couldn't unpack Node.js."
+			rm -rf "$node_dir"
+			mv "$node_dir.new" "$node_dir"
+			rm -rf "$tmp"
+		fi
+	fi
 	[ -x "$node_bin" ] || node_bin=$(command -v node || true)
 	[ -n "$node_bin" ] || die "Node.js didn't install. Run: brew install node"
 	"$node_bin" -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 20 ? 0 : 1)' || die "Node.js 20 or newer is required. Run: brew upgrade node"
@@ -88,6 +125,8 @@ install_macos() {
 
 	# What the agents see: Homebrew first (OpenSSL 3 before macOS's LibreSSL, for the certificates), then the system.
 	path_env="$prefix/opt/openssl@3/bin:$prefix/bin:$prefix/sbin:/opt/podman/bin:$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+	# Intel: this install's own Node.js first.
+	[ -z "$node_dir" ] || path_env="$node_dir/bin:$path_env"
 	shell_env=$(dscl . -read "/Users/$(id -un)" UserShell 2>/dev/null | awk '{print $2}')
 	[ -n "$shell_env" ] || shell_env=/bin/zsh
 
@@ -143,7 +182,7 @@ install_macos() {
 	say "Building (a minute or two the first time)"
 	cd "$APP" || die "Couldn't open $APP"
 	LOG="$BASE/install.log"
-	if ! { PATH="$path_env:$PATH" "$node_bin" scripts/deps.mjs && PATH="$prefix/bin:$PATH" NODE_OPTIONS=--max-old-space-size=1024 npm run build; } >"$LOG" 2>&1; then
+	if ! { PATH="$path_env:$PATH" "$node_bin" scripts/deps.mjs && PATH="$path_env:$PATH" NODE_OPTIONS=--max-old-space-size=1024 npm run build; } >"$LOG" 2>&1; then
 		tail -n 30 "$LOG" >&2
 		die "The build failed. Full log: $LOG"
 	fi
@@ -309,7 +348,7 @@ install_macos() {
 	printf '    http://localhost:%s\n' "$PORT"
 	for ip in $ips; do printf '    http://%s:%s\n' "$ip" "$PORT"; done
 	if [ -n "$apps_note" ]; then
-		printf '\n    Homebrew couldn'"'"'t install%s (Intel Macs have no Homebrew build of Podman).\n' "$apps_note"
+		printf '\n    Not installed:%s (Homebrew has no prebuilt packages for Intel Macs).\n' "$apps_note"
 		printf '    Apps need Podman: install it from https://podman.io (macOS installer), then run this installer again.\n'
 	elif [ -z "$socket" ] && [ -x "$podman_bin" ] && [ "${MODC_SKIP_PODMAN_MACHINE:-0}" != 1 ]; then
 		printf '\n    Apps need Podman'"'"'s VM: run "podman machine init && podman machine start", then this installer again.\n'

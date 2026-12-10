@@ -111,5 +111,7 @@ test('the Homebrew packages come from install-macos.sh', async () => {
 	for (const p of ['node', 'git', 'podman', 'docker-compose', 'tmux', 'openssl@3']) assert.ok(pkgs.includes(p), p)
 	assert.deepEqual(macInstallerPackages('nothing here'), [])
 	// Podman and Compose are for apps only (Intel Macs install Podman from podman.io): no installer prompt for them.
-	assert.deepEqual(macRequiredPackages(script).sort(), ['git', 'node', 'openssl@3', 'tmux'])
+	assert.deepEqual(macRequiredPackages(script, 'arm64').sort(), ['git', 'node', 'openssl@3', 'tmux'])
+	// Intel Macs get Node.js from nodejs.org and skip Homebrew's from-source builds: nothing to prompt for.
+	assert.deepEqual(macRequiredPackages(script, 'x64'), [])
 })

@@ -189,7 +189,8 @@ const FORMULA = /^[a-z0-9][a-z0-9@+._-]*$/
 export const macInstallerPackages = (script) => (/^MAC_PACKAGES="([^"]*)"/m.exec(String(script ?? ''))?.[1] ?? '').trim().split(/\s+/).filter((p) => FORMULA.test(p))
 // Podman and Compose are only for apps, and Intel Macs get Podman from podman.io instead (Homebrew has
 // no Intel build). The App Store already says when Podman is missing, so the installer prompt leaves them out.
-export const macRequiredPackages = (script) => macInstallerPackages(script).filter((p) => p !== 'podman' && p !== 'docker-compose')
+// Intel Macs don't use Homebrew for these (it has no prebuilt packages for them; see install-macos.sh).
+export const macRequiredPackages = (script, arch = process.arch) => (arch === 'x64' ? [] : macInstallerPackages(script).filter((p) => p !== 'podman' && p !== 'docker-compose'))
 
 // What a Linux-only feature says on a Mac.
 export const MAC_UNAVAILABLE = (what) => `${what} aren’t available in the Mac version of My Own Data Center yet.`
