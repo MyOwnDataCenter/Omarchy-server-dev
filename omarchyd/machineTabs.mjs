@@ -60,9 +60,11 @@ function validFile(value) {
 	return plainObject(value) && storedOrder(value.order).ok
 }
 
-export function createMachineTabs({file} = {}) {
+export function createMachineTabs({file, write} = {}) {
 	let order = null
 	let damaged = false
+	let writing = Promise.resolve()
+	const persist = write ?? ((body) => writeAtomic(file, body))
 
 	function snapshot() {
 		return {order: order ? [...order] : null, damaged}
@@ -85,17 +87,22 @@ export function createMachineTabs({file} = {}) {
 	async function set(next) {
 		const parsed = acceptedOrder(next)
 		if (!parsed.ok) throw new RpcError('BAD_REQUEST', CHOOSE)
-		const prev = {order, damaged}
-		order = parsed.order
-		damaged = false
-		try {
-			await writeAtomic(file, canonical())
-		} catch (error) {
-			order = prev.order
-			damaged = prev.damaged
-			throw error
-		}
-		return snapshot()
+		// One save at a time. A failed write puts back only the order it replaced, never a newer one that already landed.
+		const run = writing.then(async () => {
+			const prev = {order, damaged}
+			order = parsed.order
+			damaged = false
+			try {
+				await persist(canonical())
+			} catch (error) {
+				order = prev.order
+				damaged = prev.damaged
+				throw error
+			}
+			return snapshot()
+		})
+		writing = run.then(() => {}, () => {})
+		return run
 	}
 	return {load, set, snapshot}
 }

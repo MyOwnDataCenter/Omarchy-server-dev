@@ -5,6 +5,9 @@ import os from 'node:os'
 import {join} from 'node:path'
 import {after, test} from 'node:test'
 
+import {readFileSync} from 'node:fs'
+
+import {writeAtomic} from '../omarchyd/atomic.mjs'
 import {openAccounts} from '../omarchyd/accounts.mjs'
 import {createMachineTabs, TAB_IDS} from '../omarchyd/machineTabs.mjs'
 import {startOmarchyd} from '../omarchyd/server.mjs'
@@ -57,6 +60,46 @@ test('a saved tab order belongs to the system, and the default is stored as noth
 	await broken.load()
 	assert.equal(broken.snapshot().damaged, true)
 	assert.equal(broken.snapshot().order, null)
+})
+
+test('a failed save leaves a newer order in place', async () => {
+	const dir = await mkdtemp(join(os.tmpdir(), 'machine-tabs-race-'))
+	tempDirs.push(dir)
+	const file = join(dir, 'machine-tabs.json')
+	let first = true
+	let release
+	const gate = new Promise((resolve) => {
+		release = resolve
+	})
+	const tabs = createMachineTabs({
+		file,
+		write: async (body) => {
+			if (first) {
+				first = false
+				await gate
+				throw new Error('disk')
+			}
+			await writeAtomic(file, body)
+		},
+	})
+	await tabs.load()
+	const older = [...TAB_IDS].reverse()
+	const newer = [...TAB_IDS.slice(1), TAB_IDS[0]]
+	const failed = tabs.set(older)
+	await new Promise((resolve) => setImmediate(resolve))
+	const saved = tabs.set(newer)
+	release()
+	await assert.rejects(failed, /disk/)
+	await saved
+	assert.deepEqual(tabs.snapshot().order, newer)
+	assert.deepEqual(JSON.parse(await readFile(file, 'utf8')).order, newer)
+})
+
+test('a move keeps the order just chosen until the saved list catches up', () => {
+	const src = readFileSync(new URL('../web/src/machines/page/MachineTabOrder.tsx', import.meta.url), 'utf8')
+	assert.match(src, /const order = draft \?\? serverOrder/)
+	assert.match(src, /setDraft\(next\)/)
+	assert.match(src, /\.catch\(\(\) => setDraft\(null\)\)/)
 })
 
 test('a member can read the tab order, and only the owner can change it', async () => {
