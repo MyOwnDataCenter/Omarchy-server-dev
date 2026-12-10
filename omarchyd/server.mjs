@@ -60,6 +60,7 @@ import {WebSocketServer} from 'ws'
 import {viewerBackpressure} from './backpressure.mjs'
 import {nixCacheConfText, readNixCache, writeNixCache} from './nix-cache.mjs'
 import {isNixosOs, writeCacheFragment} from './nixos-config.mjs'
+import {IS_MAC} from './darwin.mjs'
 
 export const OMARCHYD_VERSION = '0.9.149'
 // Written by install.sh when the owner turns on unattended boot: the disk then unlocks itself at boot.
@@ -1364,6 +1365,9 @@ export async function startOmarchyd({port = 2021, host = '127.0.0.1', dataDir, t
 	// for yourself), so try that once at startup and keep showing the state in Settings.
 	const bootStart = {
 		async state() {
+			// A Mac runs this server as launchd agents of your account: they start when you sign in
+			// (turn on automatic login for a Mac with no screen). There is no linger to check or set.
+			if (IS_MAC) return null
 			const r = await sh('loginctl', ['show-user', os.userInfo().username, '-p', 'Linger', '--value'], 5_000)
 			return r.ok ? r.out.trim() === 'yes' : null
 		},
@@ -1378,6 +1382,7 @@ export async function startOmarchyd({port = 2021, host = '127.0.0.1', dataDir, t
 		// the owner turns on unattended boot).
 		async diskLock() {
 			if (machineOptions.diskLock !== undefined) return machineOptions.diskLock
+			if (IS_MAC) return null
 			const src = await sh('findmnt', ['-no', 'SOURCE', '/'], 5_000)
 			if (!src.ok) return null
 			const dev = src.out.trim().split('[')[0]
@@ -1488,6 +1493,12 @@ WantedBy=graphical-session.target
 	async function power(what) {
 		if (machineOptions.run) return true // dev/test stand-in
 		setTimeout(async () => {
+			if (IS_MAC) {
+				// Asks macOS to restart or shut down as if from the Apple menu (open apps are asked to quit).
+				const r = await sh('osascript', ['-e', `tell application "System Events" to ${what === 'poweroff' ? 'shut down' : 'restart'}`], 30_000)
+				if (!r.ok) console.error('[omarchyd] power', r.err.trim())
+				return
+			}
 			const r = await sh('systemctl', ['--no-block', what], 10_000)
 			if (!r.ok) await storage.helper('power', [what]).catch((e) => console.error('[omarchyd] power', e.message))
 		}, 1500)

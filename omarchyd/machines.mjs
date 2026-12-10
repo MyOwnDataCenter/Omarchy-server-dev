@@ -41,6 +41,7 @@ import {buildMovePreview, combineLiveCapabilities, connectorEndsCurrent, estimat
 import {previewStorage} from './moveWalk.mjs'
 import {askRecordedStorage, clearCopiedFolders, copyLentFolders, localStorageBody, reportCheckedStorage, usbFields} from './moveReady.mjs'
 import {refusedMount} from './apps.mjs'
+import {IS_MAC, MAC_UNAVAILABLE} from './darwin.mjs'
 
 export const CATALOG_URL = 'https://raw.githubusercontent.com/MyOwnDataCenter/app-store/main/machines/catalog.json'
 const BUNDLED_CATALOG = fileURLToPath(new URL('./machine-catalog.json', import.meta.url))
@@ -356,7 +357,7 @@ export function createMachines({dataDir, catalogUrl = CATALOG_URL, fetchImpl = f
 		if (!isOwner(ctx)) throw new RpcError('FORBIDDEN', 'Only the server’s owner can import disk images')
 		if (input.hostId && input.hostId !== 'server') throw new RpcError('BAD_REQUEST', 'Import disk images on this server')
 		const caps = await capabilities()
-		if (!caps.libvirtAvailable) throw new RpcError('PRECONDITION_FAILED', 'Virtual machines need libvirt and QEMU')
+		if (!caps.libvirtAvailable) throw new RpcError('PRECONDITION_FAILED', IS_MAC ? MAC_UNAVAILABLE('Virtual machines') : 'Virtual machines need libvirt and QEMU')
 		const name = String(input.name ?? '').trim()
 		if (!name || [...name].length > 64 || !xmlChars(name)) throw new RpcError('BAD_REQUEST', 'Enter a name up to 64 characters')
 		return lock(`create:${name.toLowerCase()}`, async () => {
@@ -1213,7 +1214,7 @@ function domainXml(m, kvm, uuid = '') {
 		const nameKey = String(input.name ?? '').trim().toLowerCase()
 		const runCreate = async () => {
 			const caps = await capabilities()
-			if (!caps.libvirtAvailable) throw new RpcError('PRECONDITION_FAILED', 'Virtual machines need libvirt and QEMU. Run the installer again to add them.')
+			if (!caps.libvirtAvailable) throw new RpcError('PRECONDITION_FAILED', IS_MAC ? MAC_UNAVAILABLE('Virtual machines') : 'Virtual machines need libvirt and QEMU. Run the installer again to add them.')
 			// x86-64 and ARM servers both run machines of their own kind (an ARM server runs ARM images).
 			if (!['amd64', 'arm64'].includes(caps.hostArchitecture)) throw new RpcError('PRECONDITION_FAILED', 'Machines need an x86-64 or ARM 64-bit server')
 			const osId = String(input.osId ?? '')

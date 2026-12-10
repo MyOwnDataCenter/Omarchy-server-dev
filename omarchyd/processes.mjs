@@ -5,11 +5,12 @@
 import {readFile, readdir, stat} from 'node:fs/promises'
 import os from 'node:os'
 import {basename} from 'node:path'
+import {IS_MAC, processSnapshotDarwin} from './darwin.mjs'
 
 const HZ = 100 // USER_HZ: clock ticks per second in /proc/<pid>/stat on Linux
 const PAGE = 4096
 // Closing these ends the session: everything else, and the desktop with it.
-const SESSION = new Set(['systemd', '(sd-pam)', 'sd-pam', 'dbus-daemon', 'dbus-broker', 'dbus-broker-launch', 'Hyprland', 'hyprland', 'sway', 'gnome-shell', 'kwin_wayland', 'plasmashell', 'Xorg', 'uwsm', 'login', 'sshd', 'tmux: server'])
+const SESSION = new Set(['systemd', '(sd-pam)', 'sd-pam', 'dbus-daemon', 'dbus-broker', 'dbus-broker-launch', 'Hyprland', 'hyprland', 'sway', 'gnome-shell', 'kwin_wayland', 'plasmashell', 'Xorg', 'uwsm', 'login', 'sshd', 'tmux: server', 'loginwindow', 'WindowServer', 'Dock', 'Finder', 'SystemUIServer', 'ControlCenter'])
 const MODC = /omarchyd|omarchy-server|server\/cli\.mjs|myowndatacenter|omarchy-connector|connector\/agent\.py|\/agent\.py\b/i
 
 function parseStat(text) {
@@ -23,6 +24,16 @@ function parseStat(text) {
 
 async function users() {
 	const map = new Map()
+	if (IS_MAC) {
+		// macOS keeps accounts in Directory Services; /etc/passwd lists only a few system ones.
+		const {execFile} = await import('node:child_process')
+		const out = await new Promise((r) => execFile('dscl', ['.', '-list', '/Users', 'UniqueID'], {timeout: 5_000}, (_e, o) => r(String(o ?? ''))))
+		for (const line of out.split('\n')) {
+			const [name, uid] = line.trim().split(/\s+/)
+			if (name && /^-?\d+$/.test(uid ?? '')) map.set(Number(uid), name)
+		}
+		if (map.size) return map
+	}
 	const text = await readFile('/etc/passwd', 'utf8').catch(() => '')
 	for (const line of text.split('\n')) {
 		const [name, , uid] = line.split(':')
@@ -32,6 +43,7 @@ async function users() {
 }
 
 async function snapshot(procDir) {
+	if (IS_MAC && procDir === '/proc') return processSnapshotDarwin()
 	const out = new Map()
 	const ids = (await readdir(procDir).catch(() => [])).filter((d) => /^\d+$/.test(d))
 	await Promise.all(

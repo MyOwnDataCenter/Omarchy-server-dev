@@ -16,10 +16,13 @@ import {join} from 'node:path'
 
 import {RpcError} from './rpc.mjs'
 import {stoppedMessage} from './exec-error.mjs'
+import {IS_MAC, macInstallerPackages, restartServicesDarwin} from './darwin.mjs'
 
-export const REPO_RAW = 'https://raw.githubusercontent.com/MyOwnDataCenter/server'
+// This copy is the macOS development line (MyOwnDataCenter/omarchy-server-dev), kept apart from the
+// production server repository: installs and updates come from here unless an origin says otherwise.
+export const REPO_RAW = 'https://raw.githubusercontent.com/MyOwnDataCenter/omarchy-server-dev'
 export const PRERELEASE_BRANCH = 'prerelease'
-export const INSTALL_COMMAND = 'curl -fsSL https://raw.githubusercontent.com/MyOwnDataCenter/server/main/install.sh | bash'
+export const INSTALL_COMMAND = 'curl -fsSL https://raw.githubusercontent.com/MyOwnDataCenter/omarchy-server-dev/main/install.sh | bash'
 const shQuote = (value) => `'${String(value).replaceAll("'", `'\\''`)}'`
 // The sign-in prompt runs this in a terminal. With a local source it must run that clone's
 // install.sh, and keep the isolation variables, or the installer would rewrite the service
@@ -125,6 +128,8 @@ export function installerRevision(script) {
 	return m ? Number(m[1]) : 0
 }
 const PACKAGE_NAME = /^[a-z0-9][a-z0-9+._-]*$/
+// The packages a Mac needs (Homebrew formulae), and whether one is installed.
+const brewHas = (run, formula) => run('brew', ['list', '--formula', '--versions', formula], {timeout: 20_000}).then((out) => !!String(out).trim(), () => false)
 export const installerPackages = (script) => (/for pkg in ([^;]+);/.exec(String(script ?? ''))?.[1] ?? '').trim().split(/\s+/).filter((p) => PACKAGE_NAME.test(p))
 
 export function createUpdater({
@@ -144,7 +149,7 @@ export function createUpdater({
 	sourceDir,
 	appStoreDir,
 	// Only a copy the installer set up (running as a systemd service) is checked; not a dev run.
-	installerCheck = BETA_INSTALLER_PROMPT && !!process.env.INVOCATION_ID,
+	installerCheck = BETA_INSTALLER_PROMPT && (!!process.env.INVOCATION_ID || (IS_MAC && process.env.MODC_LAUNCHD === '1')),
 }) {
 	// raw is a GitHub raw base when this origin is GitHub (or when git has no origin). origin is the
 	// remote URL. A file://, GitLab, or other non-GitHub origin keeps raw null so nothing here reads
@@ -252,10 +257,10 @@ export function createUpdater({
 			if (local !== null && hash(local) !== hash(remoteHelper)) reasons.push('the storage helper changed')
 		} catch {}
 		try {
-			const install = await get('install.sh')
-			const pkgs = installerPackages(install)
 			const missing = []
-			for (const p of pkgs) if (!(await run('pacman', ['-Q', p], {timeout: 10_000}).then(() => true, () => false))) missing.push(p)
+			if (IS_MAC) {
+				for (const p of macInstallerPackages(await get('install-macos.sh'))) if (!(await brewHas(run, p))) missing.push(p)
+			} else for (const p of installerPackages(await get('install.sh'))) if (!(await run('pacman', ['-Q', p], {timeout: 10_000}).then(() => true, () => false))) missing.push(p)
 			if (missing.length) reasons.push(`it needs new packages (${missing.join(', ')})`)
 		} catch {}
 		return reasons
@@ -376,7 +381,8 @@ export function createUpdater({
 				await run('npm', ['run', 'build'], {cwd: appDir, env: {...process.env, NODE_OPTIONS: '--max-old-space-size=1024'}})
 				await step(95, 'Restarting')
 				// A separate, short-lived unit restarts both services, so this process can be replaced.
-				await run('systemd-run', ['--user', '--collect', `--on-active=${restartDelay}`, `--unit=omarchy-server-update-${Date.now()}`, 'systemctl', '--user', 'restart', 'omarchyd.service', 'omarchy-server-web.service'])
+				if (IS_MAC) await restartServicesDarwin(Number.parseInt(restartDelay, 10) || 2)
+				else await run('systemd-run', ['--user', '--collect', `--on-active=${restartDelay}`, `--unit=omarchy-server-update-${Date.now()}`, 'systemctl', '--user', 'restart', 'omarchyd.service', 'omarchy-server-web.service'])
 			} catch (error) {
 				// Put the previous version back so the services keep working. Nothing was changed
 				// when the current revision could not be read, or when fetch failed before reset,
@@ -420,12 +426,16 @@ export function createUpdater({
 		if (script !== null) {
 			const ran = Number.parseInt(await readFile(join(dataDir, 'installer-revision'), 'utf8').catch(() => '0'), 10) || 0
 			if (installerRevision(script) > ran) reasons.push('This update changed what the installer sets up.')
-			const shipped = await readFile(join(appDir, 'helper', 'helper.mjs'), 'utf8').catch(() => null)
-			const installed = await readFile(helperPath, 'utf8').catch(() => null)
+			// A Mac has no storage helper (its storage tools are Linux-only).
+			const shipped = IS_MAC ? null : await readFile(join(appDir, 'helper', 'helper.mjs'), 'utf8').catch(() => null)
+			const installed = IS_MAC ? null : await readFile(helperPath, 'utf8').catch(() => null)
 			if (shipped !== null && installed === null) reasons.push('The storage helper isn’t installed.')
 			else if (shipped !== null && hash(shipped) !== hash(installed)) reasons.push('The storage helper changed.')
 			const missing = []
-			for (const p of installerPackages(script)) if (!(await run('pacman', ['-Q', p], {timeout: 10_000}).then(() => true, () => false))) missing.push(p)
+			if (IS_MAC) {
+				const macScript = await readFile(join(appDir, 'install-macos.sh'), 'utf8').catch(() => '')
+				for (const p of macInstallerPackages(macScript)) if (!(await brewHas(run, p))) missing.push(p)
+			} else for (const p of installerPackages(script)) if (!(await run('pacman', ['-Q', p], {timeout: 10_000}).then(() => true, () => false))) missing.push(p)
 			if (missing.length) reasons.push(`New system packages are needed: ${missing.join(', ')}.`)
 		}
 		const value = {needed: reasons.length > 0, reasons, command: await installerCommand()}

@@ -8,6 +8,15 @@
 #   omarchy-server uninstall    remove Omarchy Server, keeping your data (--purge deletes that too)
 #   omarchy-server reset-password [--name NAME]  set a forgotten web sign-in password
 set -u
+# On a Mac the services are launchd agents: bin/omarchy-server-macos handles every command there.
+if [ "$(uname -s)" = Darwin ]; then
+	self=$0
+	while [ -L "$self" ]; do
+		target=$(readlink "$self")
+		case "$target" in /*) self=$target ;; *) self=$(dirname "$self")/$target ;; esac
+	done
+	exec /bin/bash "$(dirname "$self")/omarchy-server-macos" "$@"
+fi
 UNITS=(omarchyd.service omarchy-server-web.service)
 DESKTOP_UNIT=omarchy-server-desktop.service
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"

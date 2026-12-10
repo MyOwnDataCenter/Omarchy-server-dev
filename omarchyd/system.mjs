@@ -5,6 +5,7 @@ import os from 'node:os'
 import {join} from 'node:path'
 import {packageWatts} from './cpu-energy.mjs'
 import {createThermalWatch, readThermalProbes, sensorsFromProbes} from './thermal.mjs'
+import {IS_MAC, cpuSampleDarwin, deviceNameDarwin, duBytesDarwin, memoryUsageDarwin, netDevDarwin, osReleaseDarwin} from './darwin.mjs'
 
 const SERVER_HELPER = '/usr/local/libexec/omarchy-server/helper.mjs'
 
@@ -35,6 +36,7 @@ export function cpuFromStat(line) {
 	return {idle, total}
 }
 async function cpuSample(readText) {
+	if (IS_MAC && readText === read) return cpuSampleDarwin()
 	const line = (await readText('/proc/stat')).split('\n')[0]
 	return cpuFromStat(line)
 }
@@ -66,6 +68,7 @@ export async function cpuUsage({read: readText = read, now = Date.now} = {}) {
 void cpuUsage()
 
 export async function memoryUsage() {
+	if (IS_MAC) return memoryUsageDarwin()
 	const info = Object.fromEntries(
 		(await read('/proc/meminfo'))
 			.split('\n')
@@ -85,6 +88,7 @@ export async function memoryUsage() {
 let breakdown = {at: 0, running: null, apps: 0, machines: 0, files: 0}
 async function duBytes(paths, {unshare = false} = {}) {
 	if (!paths.length) return 0
+	if (IS_MAC) return unshare ? 0 : duBytesDarwin(paths)
 	const args = ['-n', '19', ...(unshare ? ['podman', 'unshare'] : []), 'du', '-s', '-B1', '--one-file-system', '-c', ...paths]
 	const out = await sh('nice', args, 10 * 60_000)
 	const total = out.trim().split('\n').pop()?.split('\t')[0]
@@ -490,10 +494,12 @@ export async function batteryUsage({list = readdir, read: readText = read} = {})
 // Container bridges and virtual NICs are not an address of this machine.
 export const virtualInterface = /^(lo|docker|podman|veth|virbr|br-|cni|incusbr|lxcbr|lxdbr)/i
 
+// macOS's own virtual interfaces: VPN tunnels, AirDrop, the Podman machine's bridge.
+const macVirtual = /^(utun|awdl|llw|bridge|anpi|gif|stf|ap)\d/
 export function ipAddresses() {
 	const out = []
 	for (const [name, list] of Object.entries(os.networkInterfaces())) {
-		if (virtualInterface.test(name)) continue
+		if (virtualInterface.test(name) || (IS_MAC && macVirtual.test(name))) continue
 		for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal) out.push(a.address)
 	}
 	return out
@@ -501,6 +507,7 @@ export function ipAddresses() {
 
 // A short, readable name for the machine: the DMI product name, else the hostname.
 export async function deviceName() {
+	if (IS_MAC) return deviceNameDarwin()
 	const vendor = (await read('/sys/class/dmi/id/sys_vendor')).trim()
 	const product = (await read('/sys/class/dmi/id/product_name')).trim()
 	if (product && !/to be filled|system product name|default string/i.test(product)) {
@@ -534,6 +541,16 @@ export function ratesFromNetDev(text, prev, t) {
 	return {rx: Math.round((rx - prev.rx) / secs), tx: Math.round((tx - prev.tx) / secs), mark}
 }
 export async function networkRates({readText = read, now = Date.now} = {}) {
+	if (IS_MAC && readText === read) {
+		const t = now()
+		const c = await netDevDarwin()
+		if (!c) return {rx: null, tx: null}
+		const prev = lastNet
+		lastNet = {t, ...c}
+		if (!prev || t <= prev.t || c.rx < prev.rx || c.tx < prev.tx) return {rx: null, tx: null}
+		const secs = (t - prev.t) / 1000
+		return {rx: Math.round((c.rx - prev.rx) / secs), tx: Math.round((c.tx - prev.tx) / secs)}
+	}
 	const text = await readText('/proc/net/dev')
 	const out = ratesFromNetDev(text, lastNet, now())
 	if (out.mark) lastNet = out.mark
@@ -541,6 +558,7 @@ export async function networkRates({readText = read, now = Date.now} = {}) {
 }
 
 export async function osRelease() {
+	if (IS_MAC) return osReleaseDarwin()
 	const lines = Object.fromEntries(
 		(await read('/etc/os-release'))
 			.split('\n')

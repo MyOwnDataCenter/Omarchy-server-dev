@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# My Own Data Center installer: run as your normal user on Omarchy (or any Arch Linux).
-#   curl -fsSL https://raw.githubusercontent.com/MyOwnDataCenter/server/main/install.sh | bash
-# Installs to ~/.local/share/omarchy-server and runs as two systemd user services:
+# My Own Data Center installer: run as your normal user on Omarchy (or any Arch Linux), or on a Mac.
+#   curl -fsSL https://raw.githubusercontent.com/MyOwnDataCenter/omarchy-server-dev/main/install.sh | bash
+# This is the macOS development line (MyOwnDataCenter/omarchy-server-dev), kept apart from the production
+# server repository. On a Mac it installs with Homebrew and runs as launchd agents (see install_macos below).
+# On Linux it installs to ~/.local/share/omarchy-server and runs as two systemd user services:
 #   omarchyd            the backend, on 127.0.0.1:2021 only
 #   omarchy-server-web  the web app, on port 7780 (OMARCHY_SERVER_PORT to change)
 # Re-run it any time to update. Your account, sessions and files are kept.
@@ -59,7 +61,7 @@ INSTALLER_REVISION=7
 # omarchyd, so restarting omarchyd here would stop this script partway. Restart once it's done instead.
 FROM_APP="${OMARCHY_SERVER_FROM_APP:-0}"
 
-REPO="${OMARCHY_SERVER_REPO:-https://github.com/MyOwnDataCenter/server.git}"
+REPO="${OMARCHY_SERVER_REPO:-https://github.com/MyOwnDataCenter/omarchy-server-dev.git}"
 BRANCH="${OMARCHY_SERVER_BRANCH:-main}"
 PORT="${OMARCHY_SERVER_PORT:-7780}"
 BASE="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-server"
@@ -116,6 +118,27 @@ check_port() {
 	PORT=$((10#$PORT))
 }
 check_port
+
+# A Mac: install-macos.sh (beside this script, in a local source clone, or fetched from the same
+# GitHub repository and branch) defines install_macos, which uses the settings read above.
+if [ "$(uname -s)" = Darwin ]; then
+	mac_script=""
+	if [ -f "${BASH_SOURCE[0]:-}" ] && [ -f "$(dirname "${BASH_SOURCE[0]}")/install-macos.sh" ]; then
+		mac_script="$(dirname "${BASH_SOURCE[0]}")/install-macos.sh"
+	elif [ -f "$REPO/install-macos.sh" ]; then
+		mac_script="$REPO/install-macos.sh"
+	else
+		mac_raw=$(printf '%s' "$REPO" | sed -nE 's#^(https://|git@)github\.com[:/]([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)$#\2/\3#p' | sed 's/\.git$//')
+		[ -n "$mac_raw" ] || die "On a Mac, OMARCHY_SERVER_REPO must be a GitHub repository or a local clone (it is \"$REPO\")."
+		mac_script=$(mktemp -t modc-install-macos)
+		curl -fsSL "https://raw.githubusercontent.com/$mac_raw/$BRANCH/install-macos.sh" -o "$mac_script" ||
+			die "Couldn't download the Mac installer from $mac_raw ($BRANCH)."
+	fi
+	# shellcheck source=install-macos.sh
+	. "$mac_script"
+	install_macos
+	exit 0
+fi
 
 [ "$(id -u)" -ne 0 ] || die "Run this as your normal user, not with sudo. It asks for sudo only to install packages."
 if ! command -v pacman >/dev/null; then

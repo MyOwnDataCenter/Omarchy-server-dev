@@ -1,0 +1,199 @@
+#!/bin/bash
+# omarchy-server on a Mac: check, open, start, stop and restart My Own Data Center (launchd agents).
+#   omarchy-server              status and address
+#   omarchy-server open         open the web app in your browser
+#   omarchy-server restart      restart both agents (also: start, stop)
+#   omarchy-server logs [-f]    recent log lines (follow with -f)
+#   omarchy-server uninstall    remove it, keeping your data (--purge deletes that too)
+#   omarchy-server reset-password [--name NAME]  set a forgotten web sign-in password
+# bin/omarchy-server hands over to this file on macOS. Written for macOS's bash 3.2.
+set -u
+BASE="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-server"
+AGENTS="$HOME/Library/LaunchAgents"
+LOGS="$BASE/logs"
+BACKEND=com.myowndatacenter.omarchyd
+WEB=com.myowndatacenter.web
+PODMAN=com.myowndatacenter.podman
+PORT=7780
+NODE=node
+DOMAIN="gui/$(id -u)"
+# Written by the installer: PORT, NODE, BREW_PREFIX, DOMAIN.
+if [ -f "$BASE/mac.env" ]; then
+	while IFS='=' read -r k v; do
+		case "$k" in
+			PORT) PORT=$v ;;
+			NODE) NODE=$v ;;
+			DOMAIN) DOMAIN=$v ;;
+		esac
+	done <"$BASE/mac.env"
+fi
+
+loaded() { launchctl print "$DOMAIN/$1" >/dev/null 2>&1; }
+pid_of() { launchctl print "$DOMAIN/$1" 2>/dev/null | awk '$1 == "pid" { print $3; exit }'; }
+running() { [ -n "$(pid_of "$BACKEND")" ] && [ -n "$(pid_of "$WEB")" ]; }
+any_running() { [ -n "$(pid_of "$BACKEND")" ] || [ -n "$(pid_of "$WEB")" ]; }
+load() {
+	[ -f "$AGENTS/$1.plist" ] || return 1
+	loaded "$1" && return 0
+	launchctl bootstrap "$DOMAIN" "$AGENTS/$1.plist"
+}
+unload() { loaded "$1" && launchctl bootout "$DOMAIN/$1" 2>/dev/null; return 0; }
+
+lan_url() {
+	local iface ip
+	for iface in $(ifconfig -l 2>/dev/null); do
+		case "$iface" in lo* | utun* | awdl* | llw* | bridge* | anpi* | gif* | stf* | ap*) continue ;; esac
+		ip=$(ipconfig getifaddr "$iface" 2>/dev/null)
+		if [ -n "$ip" ]; then
+			printf 'http://%s:%s\n' "$ip" "$PORT"
+			return
+		fi
+	done
+}
+print_open_line() {
+	local lan
+	lan=$(lan_url)
+	if [ -n "$lan" ]; then
+		printf '\nOpen %s (or http://localhost:%s on this Mac)\n' "$lan" "$PORT"
+	else
+		printf '\nOpen http://localhost:%s on this Mac\n' "$PORT"
+	fi
+}
+
+usage() {
+	cat <<'EOF'
+omarchy-server: check, open, start, stop and restart My Own Data Center on this Mac.
+  omarchy-server              status and address
+  omarchy-server open         open the web app
+  omarchy-server restart      restart both agents (also: start, stop)
+  omarchy-server logs [-f] [-n N]  recent log lines
+  omarchy-server uninstall [--purge] [-y]  remove it, keeping your data (--purge deletes that too)
+  omarchy-server reset-password [--name NAME]  set a forgotten web sign-in password
+EOF
+}
+
+cmd=${1:-status}
+[ $# -gt 0 ] && shift
+
+case "$cmd" in
+	status)
+		for l in "$BACKEND" "$WEB" "$PODMAN"; do
+			if [ -n "$(pid_of "$l")" ]; then st=running; elif loaded "$l"; then st=loaded; else st=off; fi
+			printf '%-34s %s\n' "$l" "$st"
+		done
+		running && print_open_line
+		;;
+	open)
+		running || echo "My Own Data Center is not running."
+		open "http://localhost:$PORT" 2>/dev/null || print_open_line
+		;;
+	start)
+		if ! { load "$BACKEND" && load "$WEB"; }; then echo "Not installed. Run the installer."; exit 1; fi
+		launchctl kickstart "$DOMAIN/$BACKEND" 2>/dev/null
+		launchctl kickstart "$DOMAIN/$WEB" 2>/dev/null
+		sleep 2
+		if running; then echo "Running"; print_open_line; else echo "Didn't start. See: omarchy-server logs"; exit 1; fi
+		;;
+	restart)
+		if ! { load "$BACKEND" && load "$WEB"; }; then echo "Not installed. Run the installer."; exit 1; fi
+		launchctl kickstart -k "$DOMAIN/$BACKEND"
+		launchctl kickstart -k "$DOMAIN/$WEB"
+		sleep 2
+		if running; then echo "Running"; print_open_line; else echo "Didn't start. See: omarchy-server logs"; exit 1; fi
+		;;
+	stop)
+		# Unloaded rather than killed: KeepAlive would start them again. "start" loads them back.
+		unload "$WEB"
+		unload "$BACKEND"
+		sleep 1
+		if any_running; then echo "Couldn't stop. See: omarchy-server logs"; exit 1; fi
+		echo "Stopped (until the next sign-in, or: omarchy-server start)"
+		;;
+	logs)
+		follow=0 lines=80
+		while [ $# -gt 0 ]; do
+			case "$1" in
+				-f | --follow) follow=1; shift ;;
+				-n | --lines)
+					case "${2:-}" in '' | *[!0-9]*) echo "Use: omarchy-server logs [-f] [-n N]" >&2; exit 2 ;; esac
+					lines=$2; shift 2 ;;
+				*) echo "Use: omarchy-server logs [-f] [-n N]" >&2; exit 2 ;;
+			esac
+		done
+		files=""
+		for f in omarchyd web podman; do [ -f "$LOGS/$f.log" ] && files="$files $LOGS/$f.log"; done
+		[ -n "$files" ] || { echo "No logs yet in $LOGS"; exit 0; }
+		# shellcheck disable=SC2086 # one word per file
+		if [ "$follow" = 1 ]; then tail -n "$lines" -F $files; else tail -n "$lines" $files; fi
+		;;
+	uninstall)
+		purge=0 yes=0
+		for a in "$@"; do
+			case "$a" in
+				--purge) purge=1 ;;
+				-y | --yes) yes=1 ;;
+				*) echo "Use: omarchy-server uninstall [--purge] [-y]" >&2; exit 2 ;;
+			esac
+		done
+		if [ "$purge" = 1 ]; then
+			left=$(podman ps -a --format '{{.Labels}}' 2>/dev/null | grep -o 'com.docker.compose.project:omarchy-[^ ,]*' | sort -u | sed 's/.*:omarchy-/app: /')
+			if [ -n "$left" ]; then
+				printf 'These apps were made by this server and still exist:\n%s\n\nRemove them first (Apps, then Uninstall), then run this again. Nothing was changed.\n' "$left"
+				exit 1
+			fi
+			printf 'This removes My Own Data Center AND everything it keeps (%s): your account and installed apps'"'"' data.\n' "$BASE"
+		else
+			echo "This removes the program, its launchd agents and the omarchy-server command."
+			echo "It keeps your account and apps' data ($BASE), so installing again picks up where you left off."
+		fi
+		printf 'Homebrew packages, Podman'"'"'s VM and your own files are not touched.\n'
+		if [ "$yes" != 1 ]; then
+			( : </dev/tty ) 2>/dev/null || { echo "There is no terminal to ask in. Add -y to go ahead without asking."; exit 1; }
+			word=uninstall
+			[ "$purge" = 1 ] && word=delete
+			printf '\nType "%s" to continue: ' "$word" >/dev/tty
+			read -r answer </dev/tty
+			[ "$answer" = "$word" ] || { echo "Nothing was changed."; exit 1; }
+		fi
+		for l in "$WEB" "$BACKEND" "$PODMAN"; do
+			unload "$l"
+			rm -f "$AGENTS/$l.plist"
+		done
+		link="$HOME/.local/bin/omarchy-server"
+		[ -L "$link" ] && rm -f "$link"
+		if [ "$purge" = 1 ]; then
+			rm -rf "$BASE"
+			echo "Removed My Own Data Center and its data."
+		else
+			rm -rf "$BASE/app"
+			echo "Removed My Own Data Center. Your data is still in $BASE."
+		fi
+		;;
+	reset-password)
+		name_args=""
+		while [ $# -gt 0 ]; do
+			case "$1" in
+				--name) [ $# -ge 2 ] || { echo "Use: omarchy-server reset-password [--name NAME]" >&2; exit 2; }; name_args=$2; shift 2 ;;
+				*) echo "Use: omarchy-server reset-password [--name NAME]" >&2; exit 2 ;;
+			esac
+		done
+		was=0
+		[ -n "$(pid_of "$BACKEND")" ] && was=1
+		# omarchyd keeps the accounts in memory and would write the old password back, so it stops first.
+		if [ "$was" = 1 ]; then
+			echo "Stopping the MODC backend while the password is changed…"
+			unload "$BACKEND"
+		fi
+		status=0
+		if [ -n "$name_args" ]; then
+			"$NODE" "$BASE/app/omarchyd/cli.mjs" reset-password --name "$name_args" --data "$BASE/omarchyd" </dev/tty || status=$?
+		else
+			"$NODE" "$BASE/app/omarchyd/cli.mjs" reset-password --data "$BASE/omarchyd" </dev/tty || status=$?
+		fi
+		[ "$was" = 1 ] && load "$BACKEND"
+		exit "$status"
+		;;
+	-h | --help | help) usage ;;
+	waybar | widget) echo "The top-bar icon is part of Omarchy, not the Mac version." ;;
+	*) printf 'Unknown command: %s (try: omarchy-server help)\n' "$cmd" >&2; exit 2 ;;
+esac

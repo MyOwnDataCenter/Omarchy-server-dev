@@ -15,6 +15,14 @@ reach your real Omarchy desktop — from a phone, a tablet or another computer.
 
 ## Install
 
+> **This is the macOS development repository** (internal testing only), kept separate from
+> [MyOwnDataCenter/server](https://github.com/MyOwnDataCenter/server). On a Mac, the same one-line command
+> below (with this repository's address) installs with Homebrew and launchd: see [docs/macos.md](docs/macos.md).
+>
+> ```sh
+> curl -fsSL https://raw.githubusercontent.com/MyOwnDataCenter/omarchy-server-dev/main/install.sh | bash
+> ```
+
 On the Omarchy machine, as your normal user (not with sudo):
 
 ```sh
