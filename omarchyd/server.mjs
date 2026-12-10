@@ -54,6 +54,7 @@ import * as system from './system.mjs'
 import {createSampler} from './stats.mjs'
 import {createOsInfo} from './os-info.mjs'
 import {createPosture} from './posture.mjs'
+import {createMachineTabs} from './machineTabs.mjs'
 import {classifyTarget, containerPaceId, createPollPace, paceIdShape} from './poll-pace.mjs'
 import {WebSocketServer} from 'ws'
 import {viewerBackpressure} from './backpressure.mjs'
@@ -127,6 +128,8 @@ export async function startOmarchyd({port = 2021, host = '127.0.0.1', dataDir, t
 	const taskAsker = new AsyncLocalStorage()
 	const pace = createPollPace({file: join(dataDir, 'poll-pace.json')})
 	await pace.load()
+	const machineTabs = createMachineTabs({file: join(dataDir, 'machine-tabs.json')})
+	await machineTabs.load()
 	const machines = createMachines({
 		dataDir,
 		taskActor: () => taskAsker.getStore() ?? null,
@@ -514,6 +517,16 @@ export async function startOmarchyd({port = 2021, host = '127.0.0.1', dataDir, t
 		'system.posture': {kind: 'query', run: (_input, {auth}) => (ownerOnly(auth, 'see this server’s security readings'), posture.get())},
 		// Any signed-in account reads the pace. Only the owner changes it. The server enforces it.
 		'system.pollPace': {kind: 'query', run: () => pace.snapshot()},
+		// Any signed-in account reads the tab order. Only the owner changes it. It is one list for the whole server.
+		'system.machineTabs': {kind: 'query', run: () => machineTabs.snapshot()},
+		'system.setMachineTabs': {
+			kind: 'mutation',
+			run: (input, {auth}) => {
+				ownerOnly(auth, 'change the order of machine tabs')
+				if (!input || !('order' in input)) throw new RpcError('BAD_REQUEST', 'Choose each machine tab once.')
+				return machineTabs.set(input.order)
+			},
+		},
 		'system.setPollPace': {
 			kind: 'mutation',
 			run: async (input, {auth}) => {

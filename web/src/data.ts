@@ -44,6 +44,15 @@ export function usePaceSnapshot() {
 	})
 }
 
+/** The machine tab order for this whole server. Null means the default order. */
+export function useMachineTabs() {
+	return useQuery({
+		queryKey: ['system.machineTabs'],
+		queryFn: () => query<{order: string[] | null; damaged: boolean}>('system.machineTabs'),
+		staleTime: 30_000,
+	})
+}
+
 /** Until the pace has loaded, callers keep today’s Normal interval. */
 export function usePaceInterval(scope: 'server' | 'list' | string, key: BrowserKey, fallback: number): number {
 	const snap = usePaceSnapshot().data

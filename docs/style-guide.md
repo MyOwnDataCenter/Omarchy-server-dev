@@ -153,7 +153,7 @@ Open them from the machine. Storage and Backups stay in that machine’s tab. Th
 
 ### Settings
 
-The product, in this order: You (name, password, two-factor authentication), Appearance, Assistant, Sign-in (apps and signed-in devices), Connection (this connection, the certificate, the secure address), and Software update. Appearance is one theme, one background, and one accent, then phone or desktop, then Round or Square. Dock and desktop icons stay with the desktop shell. A machine's disks and backups are not settings. Cloud Connect, how often computers are checked, and start-after-restart are on System.
+The product, in this order: You (name, password, two-factor authentication), Appearance, Assistant, Sign-in (apps and signed-in devices), Connection (this connection, the certificate, the secure address), Machine tabs (one order for every machine, owner only), and Software update. Appearance is one theme, one background, and one accent, then phone or desktop, then Round or Square. Dock and desktop icons stay with the desktop shell. A machine's disks and backups are not settings. Cloud Connect, how often computers are checked, and start-after-restart are on System.
 
 ### System
 

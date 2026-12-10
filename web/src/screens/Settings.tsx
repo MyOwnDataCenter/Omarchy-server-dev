@@ -26,6 +26,8 @@ import {MIN_PASSWORD_LENGTH, PASSWORD_SHEET_SUBTITLE, browserName, updateFinishe
 import {takeSoftwareUpdateFocus} from '../desktop/settingsPage'
 import {safeSession} from '../safeStorage'
 import {FormSheet, useSave} from './formSheet'
+import {MachineTabOrder} from '../machines/page/MachineTabOrder'
+
 function useQ<T>(path: string, input?: unknown, opts: {enabled?: boolean; refetchInterval?: number | false; staleTime?: number; refetchOnWindowFocus?: boolean; refetchOnReconnect?: boolean} = {}) {
 	return useQuery({queryKey: [path, input], queryFn: () => query<T>(path, input), retry: false, staleTime: 15_000, ...opts})
 }
@@ -288,6 +290,8 @@ export function Settings({
 				<Row icon="download" color="var(--teal)" label="Trust this server on this device" value="Certificate" href="/api/tls/ca.crt" />
 				{owner && <SecurityRows />}
 			</Group>
+
+			{owner && <MachineTabOrder />}
 
 			{owner && (
 				<div ref={updateSection} id="software-update" className={showUpdate ? 'settings-update-focus' : undefined}>

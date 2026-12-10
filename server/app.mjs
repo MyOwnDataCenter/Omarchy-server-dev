@@ -111,6 +111,8 @@ export const ALLOWED = {
 	'system.posture': 'query',
 	'system.pollPace': 'query',
 	'system.setPollPace': 'mutation',
+	'system.machineTabs': 'query',
+	'system.setMachineTabs': 'mutation',
 	'system.bootStart': 'query',
 	'system.enableBootStart': 'mutation',
 	'system.cpuUsage': 'query',
